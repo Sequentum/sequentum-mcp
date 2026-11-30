@@ -75,6 +75,14 @@ describe("toCreateTaskResult", () => {
     });
     expect(result.lastUpdatedAt).toBe(now.toISOString());
   });
+
+  for (const bad of ["", "not a date"]) {
+    it(`treats an unparseable createdAt ${JSON.stringify(bad)} as now, never NaN`, () => {
+      const result = toCreateTaskResult({ taskId, createdAt: bad }, now);
+      expect(result.createdAt).toBe(now.toISOString());
+      expect(result.ttlMs).toBe(3_600_000);
+    });
+  }
 });
 
 describe("toTaskGetResult", () => {
@@ -184,16 +192,41 @@ describe("toTaskGetResult", () => {
 });
 
 describe("unavailableTaskResult", () => {
-  it("reports a working task with a temporary-unavailability message", () => {
-    const result = unavailableTaskResult(taskId, createdAt, now);
+  it("reports a working task created now, since the real creation time is unknown", () => {
+    const result = unavailableTaskResult(taskId, now);
     expect(result.status).toBe("working");
     expect(result.statusMessage).toContain("temporarily unavailable");
     expect(result.result).toBeUndefined();
-  });
-
-  it("falls back to now when the creation time is unknown", () => {
-    const result = unavailableTaskResult(taskId, undefined, now);
     expect(result.createdAt).toBe(now.toISOString());
     expect(result.ttlMs).toBe(3_600_000);
+  });
+});
+
+describe("toTaskGetResult with a missing or unparseable createdAt", () => {
+  for (const [label, value] of [
+    ["missing", undefined],
+    ["unparseable", "not a date"],
+    ["not a string", 12345],
+  ] as const) {
+    it(`treats a ${label} createdAt as now, never NaN`, () => {
+      const body = { status: "processing", createdAt: value } as unknown as ExternalAgentBuildTaskResponse;
+      const result = toTaskGetResult(body, taskId, now);
+      expect(result.createdAt).toBe(now.toISOString());
+      expect(result.ttlMs).toBe(3_600_000);
+      expect(result.statusMessage).toBe("Build in progress (0s elapsed)");
+    });
+  }
+
+  it("treats an unparseable finishedAt as finished now", () => {
+    const body = { status: "completed", createdAt, finishedAt: "garbage" } as ExternalAgentBuildTaskResponse;
+    const result = toTaskGetResult(body, taskId, now);
+    expect(result.lastUpdatedAt).toBe(now.toISOString());
+    expect(result.ttlMs).toBe(600_000 + 3_600_000);
+  });
+});
+
+describe("TASKS_EXTENSION_ID", () => {
+  it("is the extension id clients declare on the wire", () => {
+    expect(TASKS_EXTENSION_ID).toBe("io.modelcontextprotocol/tasks");
   });
 });

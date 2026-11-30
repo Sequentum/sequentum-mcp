@@ -798,8 +798,8 @@ export interface ExternalStartAgentBuildTaskResponse {
   /** Task ID to use for polling and cancelling. */
   taskId: string;
   status: "processing";
-  /** When the task was created, as an ISO-8601 string. */
-  createdAt: string;
+  /** When the task was created, as an ISO-8601 string. Treated as optional: start_agent_build falls back to now. */
+  createdAt?: string;
   /** Seconds the client should wait between polls. */
   pollIntervalSeconds: number;
   /** Seconds the finished task's result stays available. */

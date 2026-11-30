@@ -1182,7 +1182,7 @@ describe("SequentumApiClient", () => {
       const noRetryClient = authedClient(mockBaseUrl, 30_000, 0);
 
       let settled: string | undefined;
-      void (noRetryClient as any).request("/api/v1/agent/7", {}, 5_000).then(
+      void (noRetryClient as any).request("/api/v1/agent/7", {}, { timeoutMs: 5_000 }).then(
         () => (settled = "resolved"),
         (error: Error) => (settled = error.message)
       );

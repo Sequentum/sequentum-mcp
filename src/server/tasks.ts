@@ -1,5 +1,6 @@
 import {
   CLIENT_CAPABILITIES_META_KEY,
+  MissingRequiredClientCapabilityError,
   PROTOCOL_VERSION_META_KEY,
   ProtocolError,
   fromJsonSchema,
@@ -67,35 +68,53 @@ function elapsedMs(from: string, to: Date | string): number {
   return Math.max(0, new Date(to).getTime() - new Date(from).getTime());
 }
 
+/** The timestamp if it is a parseable string, else `now`, so no result ever carries NaN. */
+function timestampOr(value: unknown, now: Date): string {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : now.toISOString();
+}
+
+/** A `working` result: the client keeps polling. */
+function workingResult(taskId: string, createdAt: string, now: Date, statusMessage: string): TaskGetResult {
+  return {
+    resultType: "complete",
+    taskId,
+    status: "working",
+    statusMessage,
+    createdAt,
+    lastUpdatedAt: now.toISOString(),
+    ttlMs: elapsedMs(createdAt, now) + TASK_RESULT_RETENTION_MS,
+    pollIntervalMs: TASK_POLL_INTERVAL_MS,
+  };
+}
+
 export function toCreateTaskResult(marker: TaskMarker, now: Date): CreateTaskResult {
+  // The Control Center's createdAt is passed through as a string; an unparseable one counts as now.
+  const createdAt = timestampOr(marker.createdAt, now);
   return {
     resultType: "task",
     taskId: marker.taskId,
     status: "working",
     statusMessage: "Build started",
-    createdAt: marker.createdAt,
+    createdAt,
     lastUpdatedAt: now.toISOString(),
-    ttlMs: elapsedMs(marker.createdAt, now) + TASK_RESULT_RETENTION_MS,
+    ttlMs: elapsedMs(createdAt, now) + TASK_RESULT_RETENTION_MS,
     pollIntervalMs: TASK_POLL_INTERVAL_MS,
   };
 }
 
 export function toTaskGetResult(task: ExternalAgentBuildTaskResponse, taskId: string, now: Date): TaskGetResult {
-  const { createdAt, finishedAt, expiresAt: _expiresAt, ...body } = task;
+  const { createdAt: rawCreatedAt, finishedAt, expiresAt: _expiresAt, ...body } = task;
+  // A body without a parseable createdAt (a proxy, a malformed reply) counts as created now.
+  const createdAt = timestampOr(rawCreatedAt, now);
   const base = { resultType: "complete" as const, taskId, createdAt, pollIntervalMs: TASK_POLL_INTERVAL_MS };
 
   if (body.status === "processing") {
-    return {
-      ...base,
-      status: "working",
-      statusMessage: `Build in progress (${Math.floor(elapsedMs(createdAt, now) / 1000)}s elapsed)`,
-      lastUpdatedAt: now.toISOString(),
-      ttlMs: elapsedMs(createdAt, now) + TASK_RESULT_RETENTION_MS,
-    };
+    const message = `Build in progress (${Math.floor(elapsedMs(createdAt, now) / 1000)}s elapsed)`;
+    return workingResult(taskId, createdAt, now, message);
   }
 
   // A terminal status can arrive before the stored result exists; count it as finished now.
-  const finished = finishedAt ?? now.toISOString();
+  const finished = timestampOr(finishedAt, now);
   const finishedFields = {
     ...base,
     lastUpdatedAt: finished,
@@ -129,29 +148,18 @@ export function toTaskGetResult(task: ExternalAgentBuildTaskResponse, taskId: st
   }
 
   // A status this server does not know yet: keep the client polling rather than guess an outcome.
-  return {
-    ...base,
-    status: "working",
-    statusMessage: "The build reported a status this server does not recognize; keep polling.",
-    lastUpdatedAt: now.toISOString(),
-    ttlMs: elapsedMs(createdAt, now) + TASK_RESULT_RETENTION_MS,
-  };
+  return workingResult(
+    taskId,
+    createdAt,
+    now,
+    "The build reported a status this server does not recognize; keep polling."
+  );
 }
 
 /** A `working` result for an unreachable Control Center (5xx, 429, timeout, network), so the client keeps polling. */
-export function unavailableTaskResult(taskId: string, createdAt: string | undefined, now: Date): TaskGetResult {
+export function unavailableTaskResult(taskId: string, now: Date): TaskGetResult {
   // The server is stateless and the upstream did not answer, so the real createdAt is unknown here.
-  const created = createdAt ?? now.toISOString();
-  return {
-    resultType: "complete",
-    taskId,
-    status: "working",
-    statusMessage: "Build status is temporarily unavailable; keep polling.",
-    createdAt: created,
-    lastUpdatedAt: now.toISOString(),
-    ttlMs: elapsedMs(created, now) + TASK_RESULT_RETENTION_MS,
-    pollIntervalMs: TASK_POLL_INTERVAL_MS,
-  };
+  return workingResult(taskId, now.toISOString(), now, "Build status is temporarily unavailable; keep polling.");
 }
 
 const TASK_NOT_FOUND_MESSAGE = "Failed to retrieve task: Task not found";
@@ -188,15 +196,34 @@ function assertValidTaskId(taskId: string): void {
 }
 
 /**
- * The failures every task route shares: a 404 means the id is unknown (or expired) to the
- * caller, and an auth failure propagates unchanged so a revoked token still ends in an HTTP 401.
+ * Answers a 2026-07-28 request that did not declare the Tasks extension with -32021, as
+ * SEP-2663 requires. A legacy request carries no envelope and is still answered (see the README).
  */
-function rethrowNotFoundOrAuth(error: unknown): void {
+function assertTasksDeclared(envelope: Record<string, unknown> | undefined): void {
+  if (envelope?.[PROTOCOL_VERSION_META_KEY] === TASKS_PROTOCOL_VERSION && !clientDeclaresTasks(envelope)) {
+    throw new MissingRequiredClientCapabilityError({
+      requiredCapabilities: { extensions: { [TASKS_EXTENSION_ID]: {} } },
+    });
+  }
+}
+
+/** The request envelope from a handler context, if the request carried one. */
+function envelopeOf(ctx: unknown): Record<string, unknown> | undefined {
+  return (ctx as { mcpReq?: { envelope?: Record<string, unknown> } } | undefined)?.mcpReq?.envelope;
+}
+
+/**
+ * The failures every task route shares: a 404 means the id is unknown (or expired) to the
+ * caller (-32602), and an auth failure is a fixed -32603. A revoked token still ends in an
+ * HTTP 401 with the challenge where it can (an authorization_code token whose 401 carried the
+ * challenge): the API client records the revocation and mcp-handler replaces this response.
+ */
+function rethrowNotFoundOrAuth(method: string, taskId: string, error: unknown): void {
   if (error instanceof ApiRequestError && error.statusCode === 404) {
     throw new ProtocolError(-32602, TASK_NOT_FOUND_MESSAGE);
   }
   if ((error instanceof ApiRequestError && error.statusCode === 401) || error instanceof AuthenticationError) {
-    throw error;
+    throw internalError(method, taskId, error, "Authentication with Sequentum failed");
   }
 }
 
@@ -235,9 +262,11 @@ function withoutTaskMarker(result: Record<string, unknown>): Record<string, unkn
  * minus any malformed marker.
  *
  * `tasks/get` answers an unreachable Control Center (429, 5xx, timeout, network error) with a
- * `working` result so the client keeps polling. On both task routes a 404 is an unknown task
- * (-32602), a 401 propagates so a revoked token still ends in an HTTP 401, and any other
- * failure is a fixed -32603 that never carries the upstream text.
+ * `working` result so the client keeps polling. On both task routes a 2026-07-28 request that
+ * did not declare the extension is -32021, a 404 is an unknown task (-32602), a revoked
+ * authorization_code token ends in an HTTP 401 with the challenge, and any other failure,
+ * including a 401 that cannot become an HTTP 401, is a fixed -32603 that never carries the
+ * upstream text.
  */
 export function installTaskSupport(server: McpServer, apiClient: SequentumApiClient): void {
   const handlers = (server.server as unknown as { _requestHandlers?: unknown })._requestHandlers;
@@ -251,15 +280,16 @@ export function installTaskSupport(server: McpServer, apiClient: SequentumApiCli
     return marker ? toCreateTaskResult(marker, new Date()) : withoutTaskMarker(result);
   });
 
-  server.server.setRequestHandler("tasks/get", { params: taskParamsSchema }, async ({ taskId }) => {
+  server.server.setRequestHandler("tasks/get", { params: taskParamsSchema }, async ({ taskId }, ctx) => {
+    assertTasksDeclared(envelopeOf(ctx));
     assertValidTaskId(taskId);
     let task: ExternalAgentBuildTaskResponse;
     try {
       task = await apiClient.getAgentBuildTask(taskId);
     } catch (error) {
-      rethrowNotFoundOrAuth(error);
+      rethrowNotFoundOrAuth("tasks/get", taskId, error);
       if (isUnavailable(error)) {
-        return { ...unavailableTaskResult(taskId, undefined, new Date()) };
+        return { ...unavailableTaskResult(taskId, new Date()) };
       }
       throw internalError("tasks/get", taskId, error, "Build status is unavailable");
     }
@@ -269,12 +299,13 @@ export function installTaskSupport(server: McpServer, apiClient: SequentumApiCli
     return { ...toTaskGetResult(task, taskId, new Date()) };
   });
 
-  server.server.setRequestHandler("tasks/cancel", { params: taskParamsSchema }, async ({ taskId }) => {
+  server.server.setRequestHandler("tasks/cancel", { params: taskParamsSchema }, async ({ taskId }, ctx) => {
+    assertTasksDeclared(envelopeOf(ctx));
     assertValidTaskId(taskId);
     try {
       await apiClient.cancelAgentBuildTask(taskId);
     } catch (error) {
-      rethrowNotFoundOrAuth(error);
+      rethrowNotFoundOrAuth("tasks/cancel", taskId, error);
       throw internalError("tasks/cancel", taskId, error, "Could not cancel the build");
     }
     return { resultType: "complete" };

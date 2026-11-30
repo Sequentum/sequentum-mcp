@@ -7,6 +7,7 @@ import { buildAuthChallenge } from "../utils/oauth-metadata.js";
 import { createSequentumMcpHandler } from "./mcp-handler.js";
 import { loadWorkflowSkills } from "./skills.js";
 import { TASKS_EXTENSION_ID, TASK_MARKER_META_KEY, installTaskSupport } from "./tasks.js";
+import { toolDispatch } from "./tools/index.js";
 
 const skills = await loadWorkflowSkills();
 
@@ -70,6 +71,7 @@ async function callLegacy(handler: Handler, method: string, params: Record<strin
       headers: {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
+        authorization: "Bearer test-token",
         "mcp-protocol-version": "2025-06-18",
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -471,6 +473,9 @@ describe("the private task marker", () => {
     const body = await call(handler, "tools/call", { name: "start_agent_build", arguments: { prompt: PROMPT } });
 
     expect(JSON.stringify(body)).not.toContain(TASK_MARKER_META_KEY);
+    expect(body.error, JSON.stringify(body.error)).toBeUndefined();
+    expect(body.result.resultType).not.toBe("task");
+    expect(body.result.structuredContent).toEqual({ status: "processing", sessionId: "ab_1" });
     await handler.close();
   });
 });
@@ -534,5 +539,144 @@ describe("installTaskSupport", () => {
     expect(() => installTaskSupport(server, new SequentumApiClient("https://api.example.test"))).toThrow(
       "MCP Tasks: the SDK's tools/call handler was not found; check the SDK version"
     );
+  });
+});
+
+/** A tasks/* request run inside a holdable (authorization_code) upstream-auth context. */
+async function callUnderAuth(handler: Handler, method: string, onRevoked: () => void) {
+  return runWithUpstreamAuth({ tokenType: "authorization_code", origin: "http://localhost", onRevoked }, () =>
+    handler.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: "Bearer test-token",
+          "Mcp-Method": method,
+          "Mcp-Protocol-Version": "2026-07-28",
+          "Mcp-Name": "ab_1",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method,
+          params: { _meta: DECLARING_ENVELOPE, taskId: "ab_1" },
+        }),
+      })
+    )
+  );
+}
+
+function revokedUpstream() {
+  return upstream(
+    () =>
+      new Response(JSON.stringify({ message: UPSTREAM_SECRET }), {
+        status: 401,
+        headers: {
+          "content-type": "application/json",
+          "www-authenticate":
+            'Bearer realm="MCP Server", resource_metadata="http://cc/.well-known/oauth-protected-resource"',
+        },
+      })
+  );
+}
+
+describe("tasks/* on an upstream 401", () => {
+  it("tasks/cancel ends in HTTP 401 with the challenge when the upstream revokes the token", async () => {
+    revokedUpstream();
+    const onRevoked = vi.fn();
+    const handler = handlerWith(true);
+    const res = await callUnderAuth(handler, "tasks/cancel", onRevoked);
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toBe(buildAuthChallenge("http://localhost").wwwAuthenticate);
+    expect(onRevoked).toHaveBeenCalledTimes(1);
+    await handler.close();
+  });
+
+  for (const method of ["tasks/get", "tasks/cancel"]) {
+    it(`${method} answers a fixed -32603 without the upstream text when the 401 cannot become an HTTP 401`, async () => {
+      revokedUpstream();
+      const handler = handlerWith(true);
+      // No holdable upstream-auth context (an agent token, or pass-through), so no HTTP 401.
+      const body = await call(handler, method, { taskId: "ab_1" });
+
+      expect(body.error?.code, JSON.stringify(body)).toBe(-32603);
+      expect(body.error.message).toBe("Authentication with Sequentum failed");
+      expect(JSON.stringify(body)).not.toContain("secret upstream detail");
+      await handler.close();
+    });
+  }
+});
+
+describe("tasks/* from a 2026-07-28 client that did not declare the extension", () => {
+  for (const method of ["tasks/get", "tasks/cancel"]) {
+    it(`${method} answers -32021 without calling the Control Center`, async () => {
+      const fetchMock = upstream(() => jsonResponse(200, { status: "processing", createdAt }));
+      const handler = handlerWith(true);
+      const body = await call(handler, method, { taskId: "ab_1" }, ENVELOPE);
+
+      expect(body.error?.code, JSON.stringify(body)).toBe(-32021);
+      expect(body.error.data.requiredCapabilities).toEqual({ extensions: { [TASKS_EXTENSION_ID]: {} } });
+      expect(fetchMock).not.toHaveBeenCalled();
+      await handler.close();
+    });
+  }
+});
+
+describe("legacy (2025-era) requests with the flag on", () => {
+  it("lists the extension in a legacy initialize", async () => {
+    const handler = handlerWith(true);
+    const init = await callLegacy(handler, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "old", version: "1" },
+    });
+
+    expect(init.result.capabilities.extensions).toHaveProperty(TASKS_EXTENSION_ID);
+    await handler.close();
+  });
+
+  it("answers a legacy tasks/get", async () => {
+    const fetchMock = upstream(() => jsonResponse(200, { status: "processing", createdAt }));
+    const handler = handlerWith(true);
+    const body = await callLegacy(handler, "tasks/get", { taskId: "ab_1" });
+
+    expect(body.error, JSON.stringify(body.error)).toBeUndefined();
+    expect(body.result.status).toBe("working");
+    expect(body.result.taskId).toBe("ab_1");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await handler.close();
+  });
+
+  it("answers a legacy tasks/cancel", async () => {
+    const cancel = vi.spyOn(SequentumApiClient.prototype, "cancelAgentBuildTask").mockResolvedValue(undefined);
+    const handler = handlerWith(true);
+    const body = await callLegacy(handler, "tasks/cancel", { taskId: "ab_1" });
+
+    expect(body.error, JSON.stringify(body.error)).toBeUndefined();
+    expect(cancel).toHaveBeenCalledWith("ab_1");
+    await handler.close();
+  });
+});
+
+describe("start_agent_build task branch and client cancellation", () => {
+  it("cancels the build it just started when the request was aborted meanwhile", async () => {
+    const controller = new AbortController();
+    const startAgentBuildTask = vi.fn(async () => {
+      controller.abort();
+      return { taskId: "ab_1", status: "processing" as const, createdAt, pollIntervalSeconds: 5, resultRetentionSeconds: 3600 };
+    });
+    const cancelAgentBuildTask = vi.fn(async () => undefined);
+    const apiClient = { startAgentBuildTask, cancelAgentBuildTask } as unknown as SequentumApiClient;
+
+    const result = await toolDispatch.start_agent_build(
+      { prompt: PROMPT },
+      { apiClient, sendProgress: async () => {}, signal: controller.signal, tasksDeclared: true }
+    );
+
+    expect(cancelAgentBuildTask).toHaveBeenCalledWith("ab_1");
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).not.toContain(TASK_MARKER_META_KEY);
   });
 });

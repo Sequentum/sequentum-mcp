@@ -56,7 +56,7 @@ const SYNC_START_TIMEOUT_MARGIN_SEC = 30;
 /** Per-attempt timeout for a task poll: the client polls again, so a slow upstream must not hold it. */
 const TASK_POLL_TIMEOUT_MS = 10_000;
 
-/** Per-call overrides for {@link SequentumApiClient.fetchWithRetry}. */
+/** Per-call overrides for {@link SequentumApiClient.request} and {@link SequentumApiClient.fetchWithRetry}. */
 interface CallOptions {
   /** Per-attempt timeout in milliseconds (default: the client's request timeout). */
   timeoutMs?: number;
@@ -355,16 +355,14 @@ export class SequentumApiClient {
   /**
    * Make an authenticated request to the API and parse the JSON response.
    * Includes automatic retry for transient failures (429, 502, 503, 504) on
-   * idempotent methods. `timeoutMs` overrides the client's request timeout for this call,
-   * and `maxRetries` its retry count.
+   * idempotent methods. `call` overrides the client's request timeout and retry count for this call.
    */
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
-    timeoutMs?: number,
-    maxRetries?: number
+    call: CallOptions = {}
   ): Promise<T> {
-    const response = await this.fetchWithRetry(endpoint, options, { timeoutMs, maxRetries });
+    const response = await this.fetchWithRetry(endpoint, options, call);
 
     // Handle redirect for file downloads
     if (response.redirected) {
@@ -382,14 +380,13 @@ export class SequentumApiClient {
   /**
    * Make an authenticated request that doesn't expect a response body.
    * Includes automatic retry for transient failures (429, 502, 503, 504) on
-   * idempotent methods. `maxRetries` overrides the client's retry count for this call.
+   * idempotent methods.
    */
   private async requestVoid(
     endpoint: string,
-    options: RequestInit = {},
-    maxRetries?: number
+    options: RequestInit = {}
   ): Promise<void> {
-    await this.fetchWithRetry(endpoint, options, { maxRetries });
+    await this.fetchWithRetry(endpoint, options);
     // 204 No Content or any success status — just return
   }
 
@@ -563,7 +560,7 @@ export class SequentumApiClient {
           LogMode: request.logMode ?? "Text",
         }),
       },
-      timeoutMs
+      { timeoutMs }
     );
   }
 
@@ -1215,22 +1212,20 @@ export class SequentumApiClient {
     return this.request<ExternalAgentBuildTaskResponse>(
       `/api/v1/agent-builder/tasks/${encodeURIComponent(taskId)}`,
       {},
-      TASK_POLL_TIMEOUT_MS,
-      0
+      { timeoutMs: TASK_POLL_TIMEOUT_MS, maxRetries: 0 }
     );
   }
 
   /**
    * Cancel an in-progress agent building task.
    * Has no effect once the task has already reached a terminal status.
-   * Returns 204 No Content on success. One attempt, no retries.
+   * Returns 204 No Content on success. One attempt: a POST is never retried.
    * @param taskId - The task ID
    */
   async cancelAgentBuildTask(taskId: string): Promise<void> {
     await this.requestVoid(
       `/api/v1/agent-builder/tasks/${encodeURIComponent(taskId)}/cancel`,
-      { method: "POST" },
-      0
+      { method: "POST" }
     );
   }
 }

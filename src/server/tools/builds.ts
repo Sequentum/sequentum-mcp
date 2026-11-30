@@ -30,8 +30,17 @@ const start_agent_build: ToolHandler = async (args, { apiClient, sendProgress, s
     // wrapper in tasks.ts turns this marked result into the task the client receives.
     const started = await apiClient.startAgentBuildTask({ prompt, spaceId });
     const taskId = started.taskId;
+    // The client cancelled or disconnected while the build was starting: nobody will get the
+    // task id, so stop the build rather than leave it spending credits, as the blocking loop does.
+    if (signal.aborted) {
+      apiClient.cancelAgentBuildTask(taskId).catch(() => {});
+      return {
+        content: [{ type: "text", text: JSON.stringify({ status: "cancelled", sessionId: taskId }, null, 2) }],
+        isError: true,
+      };
+    }
     // Without createdAt the marker would be dropped and the client would get a plain result.
-    const createdAt = (started.createdAt as string | undefined) ?? new Date().toISOString();
+    const createdAt = started.createdAt ?? new Date().toISOString();
     return {
       ...structuredResult({ status: "processing", sessionId: taskId }),
       _meta: { [TASK_MARKER_META_KEY]: { taskId, createdAt } },

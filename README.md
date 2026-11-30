@@ -279,7 +279,8 @@ See the [Resources Reference](./docs/resources-reference.md#skills) for the reso
 
 `start_agent_build` can return the build as an MCP Task (extension `io.modelcontextprotocol/tasks`, protocol 2026-07-28). A client that declares the extension on a `tools/call` of `start_agent_build` gets a task at once (status `working`, poll interval 5 seconds) instead of waiting for the build. It polls `tasks/get`, which returns the same result the blocking call returns once the build finishes, and `tasks/cancel` stops the build. The finished result stays retrievable for 1 hour after the build finished.
 
-- **Other clients are unchanged.** Clients that do not declare the extension, legacy (2025-era) clients and calls with `waitForCompletion: false` keep the blocking call with its 5-minute wait.
+- **Other clients are unchanged.** Clients that do not declare the extension and legacy (2025-era) clients keep the blocking call with its 5-minute wait, and calls with `waitForCompletion: false` still return the `sessionId` at once.
+- **Undeclared 2026-07-28 requests are refused.** A 2026-07-28 `tasks/get` or `tasks/cancel` that does not declare the extension gets `-32021` (missing required client capability).
 - **Nothing is stored on the server.** The task ID is the Agent Builder session ID, and the Control Center checks ownership on every call.
 - **Not offered:** `tasks/list`, `tasks/update` and task notifications.
 - **Off by default.** Set `MCP_TASKS_ENABLED=true` (the exact string `true`) to turn it on, and only against a Control Center that serves `/api/v1/agent-builder/tasks`. While it is on, a legacy `initialize` also lists the extension and legacy `tasks/get` and `tasks/cancel` requests are answered, but a legacy `tools/call` never creates a task.
