@@ -30,7 +30,14 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
  * - json-schema-2020-12: needs the fixture tool `json_schema_2020_12_tool`.
  * - http-custom-header-server-validation: needs a tool annotated with
  *   `x-mcp-header`; revisit if that schema extension is adopted.
- * - tasks-* (10): Tasks extension not implemented.
+ * - tasks-* (10): the Tasks extension is implemented, but only for
+ *   `start_agent_build`, behind MCP_TASKS_ENABLED. In 0.2.0-alpha.12 every
+ *   scenario also drives fixture tools this server does not register
+ *   (`slow_compute`, `failing_job`, `confirm_delete`, `multi_input`,
+ *   `protocol_error_job`), so none can pass as a whole. Some of their checks
+ *   need no fixture (tasks-capability-negotiation's advertisement and its
+ *   -32021 gating of tasks/get and tasks/cancel), but they only run inside
+ *   those scenarios; tasks/update is not served, so its gating check fails.
  * - input-required-result-* (14): Multi Round-Trip Requests not implemented.
  * - Everything that calls a named fixture (tools-call-*, resources-read-*,
  *   prompts-get-*, completion-complete, resources-subscribe, ...) or a feature
