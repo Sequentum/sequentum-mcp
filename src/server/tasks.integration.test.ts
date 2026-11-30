@@ -661,7 +661,7 @@ describe("legacy (2025-era) requests with the flag on", () => {
 });
 
 describe("start_agent_build task branch and client cancellation", () => {
-  it("cancels the build it just started when the request was aborted meanwhile", async () => {
+  it("keeps the build it just started running when the request was aborted meanwhile", async () => {
     const controller = new AbortController();
     const startAgentBuildTask = vi.fn(async () => {
       controller.abort();
@@ -675,8 +675,9 @@ describe("start_agent_build task branch and client cancellation", () => {
       { apiClient, sendProgress: async () => {}, signal: controller.signal, tasksDeclared: true }
     );
 
-    expect(cancelAgentBuildTask).toHaveBeenCalledWith("ab_1");
-    expect(result.isError).toBe(true);
-    expect(JSON.stringify(result)).not.toContain(TASK_MARKER_META_KEY);
+    // A disconnect never stops a build: only stop_agent_build or an explicit tasks/cancel does.
+    expect(cancelAgentBuildTask).not.toHaveBeenCalled();
+    expect(result.isError).toBeUndefined();
+    expect(result._meta?.[TASK_MARKER_META_KEY]).toEqual({ taskId: "ab_1", createdAt });
   });
 });
