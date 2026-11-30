@@ -277,7 +277,7 @@ See the [Resources Reference](./docs/resources-reference.md#skills) for the reso
 
 ## MCP Tasks
 
-`start_agent_build` can return the build as an MCP Task (extension `io.modelcontextprotocol/tasks`, protocol 2026-07-28). A client that declares the extension on a `tools/call` of `start_agent_build` gets a task at once (status `working`, poll interval 5 seconds) instead of waiting for the build. It polls `tasks/get`, which returns the same result the blocking call returns once the build finishes, and `tasks/cancel` stops the build. The finished result stays retrievable for 1 hour after the build finished.
+`start_agent_build` can return the build as an MCP Task (extension `io.modelcontextprotocol/tasks`, protocol 2026-07-28). A client that declares the extension on a `tools/call` of `start_agent_build` gets a task at once (status `working`, poll interval 5 seconds) instead of waiting for the build. It polls `tasks/get`, which returns the same status card the blocking call returns once the build finishes, and `tasks/cancel` stops the build. A client that drops the `tools/call` while the build starts does not stop it. The finished result stays retrievable for 1 hour after the build finished.
 
 - **Other clients are unchanged.** Clients that do not declare the extension and legacy (2025-era) clients keep the blocking call with its 5-minute wait, and calls with `waitForCompletion: false` still return the `sessionId` at once.
 - **Undeclared 2026-07-28 requests are refused.** A 2026-07-28 `tasks/get` or `tasks/cancel` that does not declare the extension gets `-32021` (missing required client capability).
