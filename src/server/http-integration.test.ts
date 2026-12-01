@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { startHttpServer } from "./http-server.js";
 import glamaClaim from "./well-known/glama.json" with { type: "json" };
-import { MCP_RATE_LIMIT_MAX, RATE_LIMIT_ERROR_CODE } from "./constants.js";
+import { MCP_RATE_LIMIT_MAX, MCP_TASKS_ENABLED, RATE_LIMIT_ERROR_CODE } from "./constants.js";
 import { connect } from "node:net";
 import { SUPPORTED_SCOPES, buildAuthChallenge } from "../utils/oauth-metadata.js";
 import type { ResourceScopesSource } from "../utils/resource-scopes.js";
@@ -1523,6 +1523,45 @@ describe("hardening headers on every response (SE4-4540)", () => {
     });
     expect(res.status).toBe(401);
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("the MCP Tasks setting on /health and in the startup line", () => {
+  let server: HttpServer | undefined;
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = undefined;
+  });
+
+  async function start(options: { tasksEnabled?: boolean }): Promise<string> {
+    server = await startHttpServer("https://api.example.test", "https://issuer.example.test", "9.9.9", 0, "127.0.0.1", options);
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("expected a TCP address");
+    return `http://127.0.0.1:${addr.port}`;
+  }
+
+  it.each([true, false])("reports tasks: %s when the option says so", async (tasksEnabled) => {
+    const base = await start({ tasksEnabled });
+    const body = (await (await fetch(`${base}/health`)).json()) as Record<string, unknown>;
+    expect(body).toEqual({ status: "ok", version: "9.9.9", transport: "streamable-http", tasks: tasksEnabled });
+  });
+
+  it("follows MCP_TASKS_ENABLED when the option is left out", async () => {
+    const base = await start({});
+    const body = (await (await fetch(`${base}/health`)).json()) as Record<string, unknown>;
+    expect(body.tasks).toBe(MCP_TASKS_ENABLED);
+  });
+
+  it.each([
+    [true, "tasks=enabled"],
+    [false, "tasks=disabled"],
+  ])("names the setting in the startup line (tasksEnabled %s)", async (tasksEnabled, expected) => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await start({ tasksEnabled });
+    const startup = errors.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("Sequentum MCP Server running"));
+    expect(startup).toContain(expected);
   });
 });
 

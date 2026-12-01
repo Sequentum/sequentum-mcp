@@ -17,6 +17,9 @@
   Clients that do not declare the extension, legacy clients and `waitForCompletion: false` calls
   behave as before. With the flag on, a legacy `initialize` also lists the extension, but a legacy
   `tools/call` never creates a task.
+- **`/health` reports whether MCP Tasks are on** (`"tasks": true` or `false`), and the startup log
+  line says `tasks=enabled` or `tasks=disabled`, so a deployment's `MCP_TASKS_ENABLED` setting can be
+  checked with one request.
 - **The server serves 16 skills over the MCP skills extension (`io.modelcontextprotocol/skills`).**
   Eleven workflow skills, one per prompt, and five reference skills with no prompt: `credit-usage`,
   `run-inputs`, `run-outcomes`, `run-troubleshooting` and `schedule-editing`. The skill files are
