@@ -283,7 +283,7 @@ export function createSequentumMcpHandler(
    * stream buffers at most that much. Behind Express, `toNodeHandler` already refuses
    * an oversized body before this runs; this keeps the cap for any other caller.
    *
-   * For a user token, the response is then held until its first event (see
+   * For a user or agent token, the response is then held until its first event (see
    * {@link holdUntilFirstFrame}): if the Control Center revoked the token while the
    * request ran, the client gets an HTTP 401 with our challenge instead, so it
    * re-authorizes by itself. Once anything has been sent the response stands.
