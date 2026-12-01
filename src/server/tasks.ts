@@ -215,8 +215,8 @@ function envelopeOf(ctx: unknown): Record<string, unknown> | undefined {
 /**
  * The failures every task route shares: a 404 means the id is unknown (or expired) to the
  * caller (-32602), and an auth failure is a fixed -32603. A revoked token still ends in an
- * HTTP 401 with the challenge where it can (an authorization_code token whose 401 carried the
- * challenge): the API client records the revocation and mcp-handler replaces this response.
+ * HTTP 401 with the challenge where it can (an authorization_code or agent token whose 401
+ * carried the challenge): the API client records the revocation and mcp-handler replaces this response.
  */
 function rethrowNotFoundOrAuth(method: string, taskId: string, error: unknown): void {
   if (error instanceof ApiRequestError && error.statusCode === 404) {
@@ -264,7 +264,7 @@ function withoutTaskMarker(result: Record<string, unknown>): Record<string, unkn
  * `tasks/get` answers an unreachable Control Center (429, 5xx, timeout, network error) with a
  * `working` result so the client keeps polling. On both task routes a 2026-07-28 request that
  * did not declare the extension is -32021, a 404 is an unknown task (-32602), a revoked
- * authorization_code token ends in an HTTP 401 with the challenge, and any other failure,
+ * authorization_code or agent token ends in an HTTP 401 with the challenge, and any other failure,
  * including a 401 that cannot become an HTTP 401, is a fixed -32603 that never carries the
  * upstream text.
  */

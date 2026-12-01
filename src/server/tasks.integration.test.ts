@@ -598,7 +598,7 @@ describe("tasks/* on an upstream 401", () => {
     it(`${method} answers a fixed -32603 without the upstream text when the 401 cannot become an HTTP 401`, async () => {
       revokedUpstream();
       const handler = handlerWith(true);
-      // No holdable upstream-auth context (an agent token, or pass-through), so no HTTP 401.
+      // No holdable upstream-auth context (a client_credentials token, or pass-through), so no HTTP 401.
       const body = await call(handler, method, { taskId: "ab_1" });
 
       expect(body.error?.code, JSON.stringify(body)).toBe(-32603);

@@ -92,11 +92,12 @@ where the Control Center is configured to accept it.
 
 A token that passed these checks but that the Control Center then refused as
 revoked is logged as `auth=rejected reason=upstream-revoked` when the server
-answers with a 401. This is the line to expect after an MFA change on the user's
-account; `described=yes` means the Control Center gave a reason, such as the
-organisation now requiring MFA. A refusal that arrives after the response has
-started, for example while a build reports progress, is returned as a tool error
-and logs no such line.
+answers with a 401. This is the line to expect after an MFA change on the
+user's account. It carries `token="agent"` or `token="authorization_code"`,
+which tells agents apart from connectors. `described=yes` means the Control
+Center gave a reason, such as the organisation now requiring MFA. A refusal
+that arrives after the response has started, for example while a build reports
+progress, is returned as a tool error and logs no such line.
 
 Lines reading `auth=unverifiable` are **not** rejections — the request was passed
 through and the API decided it. Two reasons appear there:
@@ -143,6 +144,8 @@ Error: API Error 401: Unauthorized
 ```
 
 The causes and fixes are the same as for [OAuth authentication failed or token expired](#oauth-authentication-failed-or-token-expired) above.
+
+An auth.md agent registered with Sequentum gets the same HTTP 401 when the Control Center refuses its token, unless the request already changed something (or the response had already started), in which case it gets a tool error and sees the 401 on its next call. The causes: the organisation now requires MFA and the agent was not approved from an MFA-verified session; the user's security changed (MFA turned on, password changed, signed out everywhere); or the registration was revoked. The agent should follow auth.md: retry the token exchange once, and register again if that fails. For the MFA case, the 401 carries "Multi-factor authentication is now required for the user this agent acts for. Register again and have them approve it."
 
 ---
 
