@@ -38,7 +38,24 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
  *   need no fixture (tasks-capability-negotiation's advertisement and its
  *   -32021 gating of tasks/get and tasks/cancel), but they only run inside
  *   those scenarios; tasks/update is not served, so its gating check fails.
- * - input-required-result-* (14): Multi Round-Trip Requests not implemented.
+ * - input-required-result-* (13 of 14): input-required-result-unsupported-methods
+ *   needs no fixture and runs below. The other 13 each call a conformance
+ *   fixture this server does not register:
+ *     basic-elicitation, missing-input-response, result-type,
+ *     ignore-extra-params, validate-input
+ *                                  -> tool test_input_required_result_elicitation
+ *     basic-sampling               -> tool test_input_required_result_sampling
+ *     basic-list-roots             -> tool test_input_required_result_list_roots
+ *     request-state                -> tool test_input_required_result_request_state
+ *     tampered-state               -> tool test_input_required_result_tampered_state
+ *     multiple-input-requests      -> tool test_input_required_result_multiple_inputs
+ *     multi-round                  -> tool test_input_required_result_multi_round
+ *     capability-check             -> tool test_input_required_result_capabilities
+ *     non-tool-request             -> prompt test_input_required_result_prompt
+ *   Sampling, roots and signed requestState are features this server does not
+ *   use. Multi-round-trip on the real destructive tools (accept, decline,
+ *   cancel, and a retry served by another instance) is covered by the e2e
+ *   suite: e2e/elicitation.e2e.test.ts and e2e/multi-instance.e2e.test.ts.
  * - Everything that calls a named fixture (tools-call-*, resources-read-*,
  *   prompts-get-*, completion-complete, resources-subscribe, ...) or a feature
  *   deliberately unimplemented (logging/setLevel, elicitation, sampling).
@@ -58,6 +75,7 @@ const SCENARIOS = [
   { scenario: "http-header-validation",      eras: ["2026-07-28"] },
   { scenario: "caching",                     eras: ["2026-07-28"] },
   { scenario: "sep-2164-resource-not-found", eras: ["2026-07-28"] },
+  { scenario: "input-required-result-unsupported-methods", eras: ["2026-07-28"] },
 ];
 
 /**
