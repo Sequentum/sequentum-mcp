@@ -33,9 +33,13 @@ export function currentUpstreamAuth(): UpstreamAuthContext | undefined {
   return storage.getStore();
 }
 
-/** True when this context can ever turn into a 401 (tokenType === "authorization_code"). */
+/**
+ * True when this context can ever turn into a 401: the token type is "authorization_code"
+ * (a user token) or "agent" (an auth.md agent token). "client_credentials" is excluded
+ * because its client has no re-authorization step to run.
+ */
 export function isHoldable(ctx: UpstreamAuthContext | undefined): ctx is UpstreamAuthContext {
-  return ctx?.tokenType === "authorization_code";
+  return ctx?.tokenType === "authorization_code" || ctx?.tokenType === "agent";
 }
 
 /**
