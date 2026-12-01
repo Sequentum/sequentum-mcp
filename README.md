@@ -284,6 +284,7 @@ See the [Resources Reference](./docs/resources-reference.md#skills) for the reso
 - **Nothing is stored on the server.** The task ID is the Agent Builder session ID, and the Control Center checks ownership on every call.
 - **Not offered:** `tasks/list`, `tasks/update` and task notifications.
 - **Off by default.** Set `MCP_TASKS_ENABLED=true` (the exact string `true`) to turn it on, and only against a Control Center that serves `/api/v1/agent-builder/tasks`. While it is on, a legacy `initialize` also lists the extension and legacy `tasks/get` and `tasks/cancel` requests are answered, but a legacy `tools/call` never creates a task.
+- **Check a deployment's setting** with `GET /health`, which reports `"tasks": true` or `false`. The startup log line also says `tasks=enabled` or `tasks=disabled`.
 
 ## Available Resources
 

@@ -14,7 +14,7 @@ import { buildAuthChallenge } from "../utils/oauth-metadata.js";
 import { buildAllowedOrigins, isAllowedOrigin } from "./cors.js";
 import { LANDING_PAGE_CSP, renderLandingPage } from "./landing-page.js";
 import { API_CONTENT_SECURITY_POLICY } from "./csp.js";
-import { MCP_RATE_LIMIT_MAX, MCP_RATE_LIMIT_WINDOW_MS, RATE_LIMIT_ERROR_CODE } from "./constants.js";
+import { MCP_RATE_LIMIT_MAX, MCP_RATE_LIMIT_WINDOW_MS, MCP_TASKS_ENABLED, RATE_LIMIT_ERROR_CODE } from "./constants.js";
 import { createJwksCache, type JwksKeySource } from "../utils/jwks-cache.js";
 import { createResourceScopesSource, type ResourceScopesSource } from "../utils/resource-scopes.js";
 import { validateToken, type Claims } from "../utils/token-validator.js";
@@ -515,6 +515,9 @@ export function handleGlamaClaim(_req: Request, res: Response): void {
  *   (SE4-3929). Defaults to `createResourceScopesSource(apiBaseUrl)`, which fetches the
  *   Control Center's own resource-metadata document and falls back to `SUPPORTED_SCOPES`.
  *   Tests inject a stub to avoid network I/O and control timing.
+ * @param options.tasksEnabled - Serve MCP Tasks for start_agent_build. Defaults to
+ *   MCP_TASKS_ENABLED. Reported on /health and in the startup line, so a deployment's
+ *   setting can be checked without reading its environment.
  */
 export async function startHttpServer(
   apiBaseUrl: string,
@@ -522,8 +525,9 @@ export async function startHttpServer(
   version: string,
   httpPort: number,
   httpHost: string,
-  options: { resourceScopes?: ResourceScopesSource } = {}
+  options: { resourceScopes?: ResourceScopesSource; tasksEnabled?: boolean } = {}
 ): Promise<import("node:http").Server> {
+  const tasksEnabled = options.tasksEnabled ?? MCP_TASKS_ENABLED;
   const app = express();
   // Don't advertise the framework (SE4-4540): `X-Powered-By: Express` only helps fingerprinting.
   app.disable("x-powered-by");
@@ -691,7 +695,9 @@ export async function startHttpServer(
 
   // Health check endpoint
   app.get("/health", (_req: Request, res: Response) => {
-    res.json({ status: "ok", version, transport: "streamable-http" });
+    // `tasks` says whether MCP Tasks are switched on here (MCP_TASKS_ENABLED). It is a
+    // feature switch, not a secret, and it is the one-request way to check a deployment.
+    res.json({ status: "ok", version, transport: "streamable-http", tasks: tasksEnabled });
   });
 
   // RFC 8414 authorization-server metadata belongs to the authorization server, not
@@ -801,7 +807,7 @@ export async function startHttpServer(
   // construction, so a rolling deploy does not break in-progress clients.
   // Loaded once per server; a missing or invalid skills folder fails startup here.
   const skills = await loadWorkflowSkills();
-  const mcpHandler = createSequentumMcpHandler(apiBaseUrl, version, skills);
+  const mcpHandler = createSequentumMcpHandler(apiBaseUrl, version, skills, { tasksEnabled });
   const nodeHandler = toNodeHandler(mcpHandler);
 
   // One cache per server, not per request: the stateless handler builds a fresh
@@ -851,7 +857,8 @@ export async function startHttpServer(
     const { port } = (httpServer.address() as { port: number } | null) ?? { port: httpPort };
     console.error(
       `Sequentum MCP Server running on HTTP at http://${httpHost}:${port}/mcp ` +
-      `(transport=streamable-http, stateless, health=http://${httpHost}:${port}/health)`
+      `(transport=streamable-http, stateless, tasks=${tasksEnabled ? "enabled" : "disabled"}, ` +
+      `health=http://${httpHost}:${port}/health)`
     );
     if (DEBUG) {
       console.error(`Connected to: ${apiBaseUrl}`);
