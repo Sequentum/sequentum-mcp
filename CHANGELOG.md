@@ -93,8 +93,8 @@
   GitHub secrets are no longer passed on the command line.
 - **auth.md agent tokens the Control Center refuses now get HTTP 401.** The organisation requiring
   MFA, a security change on the user's account or a revoked registration now answers `POST /mcp`
-  with the 401 challenge and the Control Center's reason, instead of a tool error, so the agent
-  runs its auth.md recovery right away. The log line `reason=upstream-revoked` now carries
+  with the 401 challenge instead of a tool error, relaying the Control Center's reason when it
+  gives one (the MFA refusal does), so the agent runs its auth.md recovery right away. The log line `reason=upstream-revoked` now carries
   `token=`. `client_credentials` tokens and 403s are unchanged.
 
 ### Fixed
@@ -107,7 +107,7 @@
   Center's auth challenge now becomes an HTTP 401 with this server's RFC 9728
   `WWW-Authenticate` challenge, relaying the upstream `error_description` when there is one.
   Responses are held until their first JSON-RPC message (at most 5 s) to make this
-  possible. Client-credentials and agent tokens, 403s, and a 401 that arrives after a
+  possible. Client-credentials tokens, 403s, and a 401 that arrives after a
   progress stream has started, after the 5 s hold, or after a call that changed something
   (such as starting a build) keep the previous tool-result behaviour. Logged as
   `auth=rejected reason=upstream-revoked`.

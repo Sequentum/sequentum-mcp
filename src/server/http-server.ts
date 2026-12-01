@@ -258,8 +258,8 @@ export function auditCanonicalOrigin(): void {
 
 /**
  * One line per token rejection, in the `key=value` shape used by mcp-handler's
- * era log. Never emits the token: a truncated `kid` is the only token-derived
- * value here.
+ * era log. Never emits the token: a truncated `kid` and the verified `token_type`
+ * claim are the only token-derived values here.
  */
 function logAuthOutcome(
   req: Request,
