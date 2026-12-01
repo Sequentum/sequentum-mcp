@@ -267,13 +267,15 @@ function logAuthOutcome(
   reason: string,
   kid?: string,
   exp?: number,
-  described?: boolean
+  described?: boolean,
+  tokenType?: string
 ): void {
   const client = req.get("user-agent") ?? "unknown";
   const parts = [`[MCP] auth=${outcome}`, `reason=${reason}`];
   if (kid) parts.push(`kid=${loggable(kid.slice(0, 8))}`);
   if (typeof exp === "number") parts.push(`age=${Math.max(0, Math.floor(Date.now() / 1000) - exp)}s`);
   if (typeof described === "boolean") parts.push(`described=${described ? "yes" : "no"}`);
+  if (tokenType) parts.push(`token=${loggable(tokenType)}`);
   parts.push(`client=${loggable(client)}`);
   console.error(parts.join(" "));
 }
@@ -331,7 +333,7 @@ async function passesAuthGate(req: Request, res: Response, keys: JwksKeySource):
 }
 
 /**
- * Run the MCP handler inside this request's upstream-auth context, so a user token the
+ * Run the MCP handler inside this request's upstream-auth context, so a user or agent token the
  * Control Center revokes mid-request is answered with our 401 challenge (built for this
  * request's origin) and logged once, when that 401 is actually sent.
  */
@@ -345,7 +347,8 @@ function handleAuthorized(
     {
       tokenType: gate.tokenType,
       origin: getMcpServerOrigin(req),
-      onRevoked: (described) => logAuthOutcome(req, "rejected", "upstream-revoked", gate.kid, undefined, described),
+      onRevoked: (described) =>
+        logAuthOutcome(req, "rejected", "upstream-revoked", gate.kid, undefined, described, gate.tokenType),
     },
     () => nodeHandler(req, res)
   );

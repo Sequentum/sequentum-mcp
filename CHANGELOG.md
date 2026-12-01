@@ -91,6 +91,11 @@
 - **Release tooling is pinned.** `mcp-publisher`, the pnpm package hash, the Docker base-image
   digest and every GitHub Action are pinned to exact versions or hashes, and registry and
   GitHub secrets are no longer passed on the command line.
+- **auth.md agent tokens the Control Center refuses now get HTTP 401.** The organisation requiring
+  MFA, a security change on the user's account or a revoked registration now answers `POST /mcp`
+  with the 401 challenge and the Control Center's reason, instead of a tool error, so the agent
+  runs its auth.md recovery right away. The log line `reason=upstream-revoked` now carries
+  `token=`. `client_credentials` tokens and 403s are unchanged.
 
 ### Fixed
 
