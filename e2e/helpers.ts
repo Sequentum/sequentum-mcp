@@ -138,11 +138,12 @@ export const fakeCc = {
   async calls(): Promise<RecordedCall[]> {
     return (await fetch(`${inject("fakeCcUrl")}/__e2e/calls`)).json() as Promise<RecordedCall[]>;
   },
-  async revoke(revokedToken: string): Promise<void> {
+  /** Make the fake refuse `revokedToken`, optionally with an `error_description` on its 401. */
+  async revoke(revokedToken: string, description?: string): Promise<void> {
     await fetch(`${inject("fakeCcUrl")}/__e2e/revoke`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token: revokedToken }),
+      body: JSON.stringify({ token: revokedToken, description }),
     });
   },
 };

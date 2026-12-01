@@ -10,8 +10,8 @@ Inspector CLI. Tests mint their own signed tokens, so no account, browser or sec
 needed, and nothing leaves localhost. CI runs it on every pull request.
 
 It covers discovery (tools, resources, prompts, skills), every read-only tool against its
-output schema, the 401 and 403 `insufficient_scope` challenges, an upstream token
-revocation, confirmation of the destructive tools (accept, decline, cancel), a confirmation
+output schema, the 401 and 403 `insufficient_scope` challenges, the Control Center refusing
+a user or auth.md agent token (with and without an `error_description`), confirmation of the destructive tools (accept, decline, cancel), a confirmation
 retry served by the other instance, and the Inspector's schema-portability and skill checks.
 
 ### When to run it

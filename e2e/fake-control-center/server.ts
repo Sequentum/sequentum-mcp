@@ -59,13 +59,15 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
   app.get("/__e2e/calls", (_req, res) => {
     res.json(state.calls);
   });
+  // Body: { token, description? }. Without a description the 401 carries none, like a changed
+  // security stamp or a revoked registration; with one, like an MFA refusal.
   app.post("/__e2e/revoke", (req, res) => {
-    const token = (req.body as { token?: unknown })?.token;
+    const { token, description } = (req.body ?? {}) as { token?: unknown; description?: unknown };
     if (typeof token !== "string" || !token) {
       res.status(400).json({ error: "token required" });
       return;
     }
-    state.revoked.add(token);
+    state.revoked.set(token, typeof description === "string" && description ? description : null);
     res.status(204).end();
   });
 
@@ -78,13 +80,12 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
       return;
     }
     if (state.revoked.has(token)) {
-      res
-        .status(401)
-        .set(
-          "WWW-Authenticate",
-          `Bearer error="invalid_token", error_description="Token revoked", resource_metadata="${url}/.well-known/oauth-protected-resource"`
-        )
-        .end();
+      // The auth-middleware challenge: the only 401 that carries resource_metadata.
+      const description = state.revoked.get(token);
+      const challenge =
+        `Bearer realm="MCP Server", resource_metadata="${url}/.well-known/oauth-protected-resource"` +
+        (description ? `, error="invalid_token", error_description="${description}"` : "");
+      res.status(401).set("WWW-Authenticate", challenge).end();
       return;
     }
     next();

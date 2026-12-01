@@ -17,7 +17,8 @@ export interface RecordedCall {
 
 export class FakeState {
   calls: RecordedCall[] = [];
-  revoked = new Set<string>();
+  /** Refused tokens, each with the `error_description` its 401 carries, or null for none. */
+  revoked = new Map<string, string | null>();
   agents: Row[] = [];
   runs: Row[] = [];
   schedules: Row[] = [];
@@ -28,7 +29,7 @@ export class FakeState {
 
   reset(): void {
     this.calls = [];
-    this.revoked = new Set();
+    this.revoked = new Map();
     this.agents = structuredClone(AGENTS);
     this.runs = structuredClone(RUNS);
     this.schedules = structuredClone(SCHEDULES);
