@@ -23,7 +23,8 @@
     "conformance": "node scripts/conformance.mjs",
     "smoke:deployment": "node scripts/qa-smoke.mjs",
     "validate:registry": "node scripts/validate-registry.mjs",
-    "check:versions": "node scripts/check-versions.mjs"
+    "check:versions": "node scripts/check-versions.mjs",
+    "e2e": "pnpm run build && tsc -p tsconfig.e2e.json && vitest run --config vitest.e2e.config.ts"
   },
   "keywords": [
     "mcp",
@@ -52,6 +53,7 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/conformance": "0.2.0-alpha.12",
+    "@modelcontextprotocol/inspector": "2.16.0",
     "@types/express": "^5.0.0",
     "@types/node": "^24.19.2",
     "@vitest/coverage-v8": "^4.1.12",
