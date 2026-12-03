@@ -2,8 +2,8 @@
  * Agent Builder tool handlers: start a build, check its status (optionally waiting for a change),
  * and stop it.
  *
- * Every build tool call returns within BUILD_HOLD_MAX_S plus a short grace, because claude.ai cuts a
- * tool call at 240 s and ChatGPT reportedly at ~60 s. The result text is a short status card the
+ * Every build tool call returns within BUILD_HOLD_MAX_S plus a short grace (a last status read, then
+ * at most a 2 s screenshot read), because claude.ai cuts a tool call at 240 s and ChatGPT reportedly at ~60 s. The result text is a short status card the
  * model can relay; structuredContent carries the same facts. Only stop_agent_build stops a build: a
  * client that cancels, times out or disconnects leaves it running.
  */
@@ -188,7 +188,7 @@ function stageOf(status: string | undefined, partial: unknown, hasPlan: boolean,
     case "cancelled":
       return "Stopped";
   }
-  if (hasRows) return "Testing the Agent";
+  if (hasRows) return "Test run returned rows";
   if (hasPlan) return "Building the Agent";
   return elapsed !== undefined && elapsed < 10 ? "Starting" : "Looking at the page";
 }

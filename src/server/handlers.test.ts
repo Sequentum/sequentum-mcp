@@ -1247,9 +1247,9 @@ describe("agent builder handler dispatch", () => {
         await vi.advanceTimersByTimeAsync(5_000);
         const result = await resultPromise;
 
-        expect(result.structuredContent).toMatchObject({ stage: "Testing the Agent", done: false });
+        expect(result.structuredContent).toMatchObject({ stage: "Test run returned rows", done: false });
         const text = textOf(result);
-        expect(text).toMatch(/^\*\*Building your Agent: Testing the Agent\*\*/);
+        expect(text).toMatch(/^\*\*Building your Agent: Test run returned rows\*\*/);
         expect(text).toContain("New since the last update: a test run of the Agent returned rows (below).");
         expect(text).toContain("Rows from a test run so far (10 rows from https://example.com/locations):");
         expect(text).toContain("| Store C | Vancouver |");

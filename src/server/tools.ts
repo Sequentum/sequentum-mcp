@@ -1257,7 +1257,7 @@ export const tools: Tool[] = [
       "Stage 'Ended' (done true) means the session is gone, usually because the build finished a while ago: do not check it again, find an agent it saved with list_agents. " +
       BUILD_RESULT_FIELDS + " " +
       "`plan` appears while still 'processing', once the builder has seen the page. " +
-      "`sample` can appear while still 'processing' too, after a test run of the Agent: the stage is then 'Testing the Agent' and the card shows up to 3 rows. " +
+      "`sample` can appear while still 'processing' too, after a test run of the Agent: the stage is then 'Test run returned rows' and the card shows up to 3 rows. " +
       "When those rows are new in this call, or the build has finished, the result also carries a screenshot of the page the rows came from as image content. " +
       "There is nothing more to check once done is true. " +
       "The agentId is the permanent workspace ID usable with get_agent, start_agent, schedule tools, and every other endpoint that takes an agentId. " +

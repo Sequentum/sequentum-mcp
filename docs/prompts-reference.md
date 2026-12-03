@@ -313,7 +313,7 @@ Build a new web scraping agent from a natural language description using the AI 
 #### Workflow
 
 1. *(If `spaceName` provided)* Uses `search_space_by_name` to resolve the name to a `spaceId`.
-2. Uses `start_agent_build` with the given `prompt` (and `spaceId` if resolved). The tool returns within about 45 seconds with a status card and a `sessionId`. While `done` is false, the model tells the user the stage in one line and calls `get_agent_build_status` with `waitSeconds: 45`, until `done` is true. The build keeps running even if a call is cut off. The final status is handled as follows:
+2. Uses `start_agent_build` with the given `prompt` (and `spaceId` if resolved). The tool returns within about 45 seconds with a status card and a `sessionId`. While `done` is false, the model tells the user the stage in one line (and shows the rows the first time a card has rows from a test run) and calls `get_agent_build_status` with `waitSeconds: 45`, until `done` is true. The build keeps running even if a call is cut off. The final status is handled as follows:
    - `completed` → agent was saved successfully. Reports `agentId` and `agentName` to the user. Done -- stops polling.
    - `ready` → agent exists but may not be fully saved yet. Reports `agentId` and `agentName`. Stops polling -- no further action required.
    - On `completed` or `ready`, if `partial` is true, gives the user the `summary`, names the plan lines whose provenance is an assumption or default, and puts any open questions to the user in one message with their suggested replies (the first reply is what the build already did). If the user picks another reply, calls `start_agent_build` again with the original request plus that answer.

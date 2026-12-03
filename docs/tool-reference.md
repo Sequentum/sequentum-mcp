@@ -1369,7 +1369,7 @@ When a test run's rows are new in the call, or the build has finished, the resul
 - `error` — Build failed. `error` holds a fixed message.
 - `cancelled` — `stop_agent_build` was called while processing.
 
-**Stages** (`stage`): `Starting`, `Looking at the page`, `Building the Agent`, `Testing the Agent` (a test run returned rows; the card shows up to 3 of them), `Checking` (no status read succeeded during this call; the build is not affected, call again), `Task completed`, `Partially completed`, `Failed`, `Stopped`, `Ended` (the session is gone, usually because the build finished a while ago; `done` is true, and an Agent it saved is in `list_agents`).
+**Stages** (`stage`): `Starting`, `Looking at the page`, `Building the Agent`, `Test run returned rows` (a test run of the Agent returned rows; the card shows up to 3 of them; the build may still be fixing the Agent), `Checking` (no status read succeeded during this call; the build is not affected, call again), `Task completed`, `Partially completed`, `Failed`, `Stopped`, `Ended` (the session is gone, usually because the build finished a while ago; `done` is true, and an Agent it saved is in `list_agents`).
 
 > **Following a build:** call with `waitSeconds: 45` until `done` is true, relaying each card to the user as one status line. If the user has asked for a different cadence, honor it. The [`inspect-agent-draft`](prompts-reference.md#inspect-agent-draft) prompt accepts a `pollingPreference` argument that gets forwarded into the model's instructions.
 
@@ -1389,7 +1389,7 @@ Text content is a status card. A finished build:
 Plan: each row is a book, from https://books.toscrape.com/, all listing pages. Fields: title, price, rating.
 Guessed without asking: "all listing pages" (default), "one table" (default), "rating field" (assumption).
 Plan check: 4 met, 1 partial, 0 unmet.
-- field:rating: partial (empty on 3 of 1000 rows)
+- rating field: partial (empty on 3 of 1000 rows)
 Questions the build answered with a default (the first reply is what it did):
 1. Which pages? "All listing pages" / "First page only"
 Open in Sequentum: https://dashboard.sequentum.com/space/0/config/24737/details/runs

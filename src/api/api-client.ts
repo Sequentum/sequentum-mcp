@@ -1176,13 +1176,13 @@ export class SequentumApiClient {
 
   /**
    * The screenshot of the page the build's sample rows came from (`sample.hasScreenshot`), as base64.
-   * One try, 5 s: a picture is a nice-to-have next to a status card, never worth a wait. 404 when there is none.
+   * One try, 2 s: a picture is a nice-to-have next to a status card, never worth a wait. 404 when there is none.
    */
   async getAgentBuildScreenshot(sessionId: string, signal?: AbortSignal): Promise<AgentBuildScreenshot> {
     return this.request<AgentBuildScreenshot>(
       `/api/v1/agent-builder/${encodeURIComponent(sessionId)}/screenshot`,
       {},
-      { signal, timeoutMs: 5_000, maxRetries: 0 }
+      { signal, timeoutMs: 2_000, maxRetries: 0 }
     );
   }
 

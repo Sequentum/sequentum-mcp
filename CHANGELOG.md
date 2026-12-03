@@ -25,7 +25,7 @@
 
 - **The build status card shows a test run's rows and its page's screenshot as soon as the build
   has them.** `get_agent_build_status` with `waitSeconds` also returns early when a test run of the
-  Agent returns new rows; the card then has the stage `Testing the Agent` and up to 3 rows. When
+  Agent returns new rows; the card then has the stage `Test run returned rows` and up to 3 rows. When
   the rows are new in the call, or the build has finished, the result carries the screenshot of
   the page the rows came from as `image` content (up to 400 KB). A wait that ends with nothing new
   says so, and the finished card names report lines as the plan words them.
