@@ -39,6 +39,7 @@ import {
   ExternalStartAgentBuildTaskResponse,
   ExternalAgentBuildTaskResponse,
   ExternalSessionStatusResponse,
+  AgentBuildScreenshot,
 } from "./types.js";
 import { beginUpstreamMutation, noteUpstreamUnauthorized } from "./upstream-auth.js";
 
@@ -1170,6 +1171,18 @@ export class SequentumApiClient {
       `/api/v1/agent-builder/${encodeURIComponent(sessionId)}/status`,
       {},
       { signal }
+    );
+  }
+
+  /**
+   * The screenshot of the page the build's sample rows came from (`sample.hasScreenshot`), as base64.
+   * One try, 5 s: a picture is a nice-to-have next to a status card, never worth a wait. 404 when there is none.
+   */
+  async getAgentBuildScreenshot(sessionId: string, signal?: AbortSignal): Promise<AgentBuildScreenshot> {
+    return this.request<AgentBuildScreenshot>(
+      `/api/v1/agent-builder/${encodeURIComponent(sessionId)}/screenshot`,
+      {},
+      { signal, timeoutMs: 5_000, maxRetries: 0 }
     );
   }
 

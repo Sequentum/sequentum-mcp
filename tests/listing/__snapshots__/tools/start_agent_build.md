@@ -343,7 +343,7 @@ Start an AI-powered build of a new agent from a natural language prompt. The cal
     },
     "stage": {
       "type": "string",
-      "description": "Starting, Looking at the page, Building the Agent, Checking (no status read succeeded during this call; the build is not affected), Task completed, Partially completed, Failed, Stopped or Ended (the session is gone; find its Agent with list_agents)."
+      "description": "Starting, Looking at the page, Building the Agent, Testing the Agent (a test run returned rows; `sample` has them), Checking (no status read succeeded during this call; the build is not affected), Task completed, Partially completed, Failed, Stopped or Ended (the session is gone; find its Agent with list_agents)."
     },
     "done": {
       "type": "boolean",

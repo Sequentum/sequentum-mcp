@@ -69,12 +69,22 @@ async function readStatus(apiClient: SequentumApiClient, sessionId: string, by: 
   }
 }
 
-/** `notFoundYet`: the error is a 404 from a session this call just started and has not read yet. */
-type Held = Read & { aborted?: boolean; notFoundYet?: boolean };
+/**
+ * `notFoundYet`: the error is a 404 from a session this call just started and has not read yet.
+ * `newRows`: the hold ended because a test run returned other rows than at its start.
+ * `quiet`: the wait ended with nothing new.
+ */
+type Held = Read & { aborted?: boolean; notFoundYet?: boolean; newRows?: boolean; quiet?: boolean };
+
+/** Identifies a test run's rows: the sample changes when the build runs the Agent again. */
+const rowsKey = (s?: BuildStatus): string => {
+  const sample = s?.sample;
+  return sample?.rows?.length ? JSON.stringify([sample.totalRows, sample.pageUrl, sample.columns, sample.rows[0]]) : "";
+};
 
 /**
- * Polls (1 s, then x1.5, capped at 5 s) until the build reaches a terminal status, its status or
- * the presence of its plan differs from `baseline`, a read fails for good (401, 403, 404), the
+ * Polls (1 s, then x1.5, capped at 5 s) until the build reaches a terminal status, its status,
+ * the presence of its plan or its sample rows differ from `baseline`, a read fails for good (401, 403, 404), the
  * deadline passes, or the client goes away. A 5xx, 429 or timeout is read again until the deadline.
  * It never stops the build.
  *
@@ -96,7 +106,7 @@ async function hold(
   let failure: unknown;
   let delay = baseline ? 1_000 : 0;
   const ended = (): Held => {
-    if (last) return { status: last };
+    if (last) return { status: last, quiet: true };
     const notFoundYet = failure instanceof ApiRequestError && failure.statusCode === 404;
     return { status: baseline, error: failure, notFoundYet };
   };
@@ -116,6 +126,7 @@ async function hold(
       const status = read.status;
       if (TERMINAL.has(status.status)) return { status };
       if (baseline && (status.status !== baseline.status || !status.plan !== !baseline.plan)) return { status };
+      if (baseline && rowsKey(status) && rowsKey(status) !== rowsKey(baseline)) return { status, newRows: true };
       baseline ??= status;
       last = status;
       await onProgress(status);
@@ -166,7 +177,7 @@ function duration(seconds: number): string {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
-function stageOf(status: string | undefined, partial: unknown, hasPlan: boolean, elapsed: number | undefined, checkFailed: boolean): string {
+function stageOf(status: string | undefined, partial: unknown, hasPlan: boolean, hasRows: boolean, elapsed: number | undefined, checkFailed: boolean): string {
   if (checkFailed) return "Checking";
   switch (status) {
     case "completed":
@@ -177,6 +188,7 @@ function stageOf(status: string | undefined, partial: unknown, hasPlan: boolean,
     case "cancelled":
       return "Stopped";
   }
+  if (hasRows) return "Testing the Agent";
   if (hasPlan) return "Building the Agent";
   return elapsed !== undefined && elapsed < 10 ? "Starting" : "Looking at the page";
 }
@@ -209,7 +221,15 @@ function planText(plan: unknown): string[] {
   return lines;
 }
 
-function reportText(report: unknown): string[] {
+/** A report line's key as the plan words it: "navigation:0" is the plan's first navigation line. */
+function lineName(key: string, plan: unknown): string {
+  const [kind, rest] = key.split(/:(.*)/s);
+  if (kind === "field" && rest) return `${rest} field`;
+  const line = rest !== undefined && /^\d+$/.test(rest) ? txt(rec(list(rec(plan)[kind])[Number(rest)]).text) : undefined;
+  return line ? `"${line}"` : key;
+}
+
+function reportText(report: unknown, plan: unknown): string[] {
   if (!report) return [];
   const r = rec(report);
   const lines = [`Plan check: ${count(r.met)} met, ${count(r.partial)} partial, ${count(r.unmet)} unmet.`];
@@ -217,7 +237,7 @@ function reportText(report: unknown): string[] {
     const status = clip(rec(value).status, 20);
     if (status && status !== "met") {
       const evidence = clip(rec(value).evidence);
-      lines.push(`- ${clip(key, 100)}: ${status}${evidence ? ` (${evidence})` : ""}`);
+      lines.push(`- ${clip(lineName(key, plan), 100)}: ${status}${evidence ? ` (${evidence})` : ""}`);
     }
   }
   const questions = list(r.questions).filter((q) => txt(rec(q).text));
@@ -231,10 +251,13 @@ function reportText(report: unknown): string[] {
   return lines;
 }
 
-/** The rows the build's last run returned, as a small markdown table, so a text-only client can show them. */
-function sampleText(sample: unknown): string[] {
+/**
+ * The rows the build's last run returned, as a small markdown table, so a text-only client can show them.
+ * `max` rows: fewer while building, because each status card repeats them.
+ */
+function sampleText(sample: unknown, max: number, label: string): string[] {
   const s = rec(sample);
-  const rows = list(s.rows).map(rec).slice(0, 5);
+  const rows = list(s.rows).map(rec).slice(0, max);
   const columns = list(s.columns).map(txt).filter((c): c is string => !!c);
   if (!rows.length || !columns.length) return [];
   // ponytail: cells cut at 60 chars; the full rows are in structuredContent.sample.
@@ -242,7 +265,7 @@ function sampleText(sample: unknown): string[] {
   const from = clip(s.pageUrl, 200);
   const total = typeof s.totalRows === "number" ? `${s.totalRows} rows` : "rows";
   return [
-    `Sample (${total}${from ? ` from ${from}` : ""}${s.morePages === true ? ", more pages exist" : ""}):`,
+    `${label} (${total}${from ? ` from ${from}` : ""}${s.morePages === true ? ", more pages exist" : ""}):`,
     `| ${columns.map(cell).join(" | ")} |`,
     `|${columns.map(() => " --- |").join("")}`,
     ...rows.map((r) => `| ${columns.map((c) => cell(r[c])).join(" | ")} |`),
@@ -273,7 +296,7 @@ function card(input: CardInput): { text: string; value: Record<string, unknown>;
   // An ended session has no status any more; its last one is not reported as current.
   const status = ended ? undefined : input.status?.status;
   const done = ended === true || (status !== undefined && TERMINAL.has(status));
-  const stage = ended ? "Ended" : stageOf(status, fields.partial, !!fields.plan, elapsedSeconds, !!checkFailed);
+  const stage = ended ? "Ended" : stageOf(status, fields.partial, !!fields.plan, !!rowsKey(input.status), elapsedSeconds, !!checkFailed);
   // The status's own error text is never shown; a task's stop reason (no credits left, say) is.
   const reason = status === "cancelled" ? clip(input.reason) : undefined;
   const base = controlCenterUrl?.replace(/\/$/, "");
@@ -324,7 +347,7 @@ function card(input: CardInput): { text: string; value: Record<string, unknown>;
     case "ready":
       headline = `${fields.partial === true ? "Agent partly ready" : "Agent ready"}: ${agent ?? "no agent id returned"}`;
       if (fields.partial === true && txt(fields.summary)) lines.push(`What is missing: ${clip(fields.summary, 500)}`);
-      lines.push(...planText(fields.plan), ...sampleText(fields.sample), ...reportText(fields.report));
+      lines.push(...planText(fields.plan), ...sampleText(fields.sample, 5, "Rows from the build's test run, which stops early, so the Agent's own run can return more"), ...reportText(fields.report, fields.plan));
       if (agentUrl) lines.push(`Open in Sequentum: ${agentUrl}`);
       lines.push(
         `sessionId: "${sessionId}". The build is finished.` +
@@ -350,7 +373,7 @@ function card(input: CardInput): { text: string; value: Record<string, unknown>;
         );
       }
       if (message) lines.push(message);
-      lines.push(...planText(fields.plan));
+      lines.push(...planText(fields.plan), ...sampleText(fields.sample, 3, "Rows from a test run so far"));
       if (watchUrl) lines.push(`Watch it live: ${watchUrl}`);
       lines.push(
         `sessionId: "${sessionId}". The build keeps running on Sequentum's servers whether or not anyone checks. ` +
@@ -365,7 +388,7 @@ function card(input: CardInput): { text: string; value: Record<string, unknown>;
  * Turns a finished hold (or a task's final status) into a tool result. A 404 is the "Ended" card;
  * any other non-transient read failure is thrown, tagged with the sessionId.
  */
-export function statusResult(held: Held, input: Omit<CardInput, "status" | "checkFailed" | "message" | "ended">, failTerminal: boolean): CallToolResult {
+export function statusResult(held: Held, input: Omit<CardInput, "status" | "checkFailed" | "ended">, failTerminal: boolean): CallToolResult {
   let checkFailed: string | undefined;
   const ended = is404(held.error) && !held.notFoundYet;
   if (held.error && !ended) {
@@ -383,7 +406,9 @@ export function statusResult(held: Held, input: Omit<CardInput, "status" | "chec
   }
   const message = held.aborted
     ? "The tool call was cancelled, but the build keeps running. Only stop_agent_build stops it."
-    : undefined;
+    : held.newRows
+      ? "New since the last update: a test run of the Agent returned rows (below)."
+      : input.message;
   const { text, value } = card({ ...input, status: held.status, checkFailed, message, ended });
   const status = ended ? undefined : held.status?.status;
   if (status === "error" && DEBUG && held.status?.error) {
@@ -391,6 +416,34 @@ export function statusResult(held: Held, input: Omit<CardInput, "status" | "chec
   }
   const result = withStructured({ content: [{ type: "text", text }] }, value);
   return failTerminal && (status === "error" || status === "cancelled") ? { ...result, isError: true } : result;
+}
+
+/** Larger screenshots are left out: base64 in a tool result counts against the model's context. */
+const SCREENSHOT_MAX_BYTES = 400_000;
+
+/**
+ * Adds the screenshot of the page the sample rows came from as image content, only when the rows
+ * are new in this call or the build has finished: each card repeats the rows, but not the picture.
+ * Best effort: no screenshot, a slow or failed read, or a large image leaves the card as it is.
+ */
+async function withScreenshot(
+  result: CallToolResult,
+  held: Held,
+  apiClient: SequentumApiClient,
+  sessionId: string,
+  signal: AbortSignal
+): Promise<CallToolResult> {
+  const status = held.status;
+  if (result.isError || !status?.sample?.hasScreenshot || !(held.newRows || TERMINAL.has(status.status))) return result;
+  try {
+    const shot = await apiClient.getAgentBuildScreenshot(sessionId, signal);
+    const mimeType = txt(shot?.contentType);
+    const data = txt(shot?.imageBase64);
+    if (!data || !mimeType?.startsWith("image/") || (data.length * 3) / 4 > SCREENSHOT_MAX_BYTES) return result;
+    return { ...result, content: [...result.content, { type: "image", data, mimeType }] };
+  } catch {
+    return result;
+  }
 }
 
 // ==========================================
@@ -451,7 +504,7 @@ const start_agent_build: ToolHandler = async (args, { apiClient, sendProgress, s
     (status) => progress(elapsed(), card({ ...cardInput(status), status }).line),
     { status: "processing" }
   );
-  return statusResult(held, cardInput(held.status), true);
+  return withScreenshot(statusResult(held, cardInput(held.status), true), held, apiClient, sessionId, signal);
 };
 
 const get_agent_build_status: ToolHandler = async (args, { apiClient, sendProgress, signal, controlCenterUrl }) => {
@@ -470,7 +523,9 @@ const get_agent_build_status: ToolHandler = async (args, { apiClient, sendProgre
       card({ sessionId, status, elapsedSeconds: apiElapsed(status), controlCenterUrl }).line
     )
   );
-  return statusResult(held, { sessionId, elapsedSeconds: apiElapsed(held.status), controlCenterUrl }, false);
+  const message = held.quiet && waitSeconds > 0 ? `Nothing new in the last ${Math.round(waitSeconds)} s: the build is still working.` : undefined;
+  const result = statusResult(held, { sessionId, elapsedSeconds: apiElapsed(held.status), controlCenterUrl, message }, false);
+  return withScreenshot(result, held, apiClient, sessionId, signal);
 };
 
 const stop_agent_build: ToolHandler = async (args, { apiClient }) => {

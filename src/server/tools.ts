@@ -1251,12 +1251,14 @@ export const tools: Tool[] = [
       "status: 'processing' | 'ready' | 'completed' | 'error' | 'cancelled'. " +
       "stage says in a few words what the build is doing. done is true once the build has finished, failed or stopped, or its session has ended; " +
       "while it is false the build keeps running whether or not anyone checks. " +
-      `With waitSeconds (0-${BUILD_HOLD_MAX_S}) the call waits on the server and returns as soon as the status changes or the plan appears, or when the wait ends; ` +
+      `With waitSeconds (0-${BUILD_HOLD_MAX_S}) the call waits on the server and returns as soon as the status changes, the plan appears or a test run returns new rows, or when the wait ends; ` +
       `waitSeconds ${BUILD_HOLD_DEFAULT_S} gives one update per call. Without it the call returns at once. ` +
       "Stage 'Checking' means no status read succeeded during this call; the build is not affected, so call again as the card says. " +
       "Stage 'Ended' (done true) means the session is gone, usually because the build finished a while ago: do not check it again, find an agent it saved with list_agents. " +
       BUILD_RESULT_FIELDS + " " +
       "`plan` appears while still 'processing', once the builder has seen the page. " +
+      "`sample` can appear while still 'processing' too, after a test run of the Agent: the stage is then 'Testing the Agent' and the card shows up to 3 rows. " +
+      "When those rows are new in this call, or the build has finished, the result also carries a screenshot of the page the rows came from as image content. " +
       "There is nothing more to check once done is true. " +
       "The agentId is the permanent workspace ID usable with get_agent, start_agent, schedule tools, and every other endpoint that takes an agentId. " +
       "If the user asks for a different cadence, honor it.",

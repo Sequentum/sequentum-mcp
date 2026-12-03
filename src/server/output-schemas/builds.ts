@@ -96,7 +96,7 @@ const buildResultKeys = Object.keys(buildResult);
 // The status card fields both build tools add (see tools/builds.ts).
 const statusCard: Record<string, JsonSchema> = {
   stage: str(
-    "Starting, Looking at the page, Building the Agent, Checking (no status read succeeded during this call; the build is not affected), " +
+    "Starting, Looking at the page, Building the Agent, Testing the Agent (a test run returned rows; `sample` has them), Checking (no status read succeeded during this call; the build is not affected), " +
       "Task completed, Partially completed, Failed, Stopped or Ended (the session is gone; find its Agent with list_agents)."
   ),
   done: bool("True once the build has finished, failed, stopped or its session has ended. While false the build keeps running."),

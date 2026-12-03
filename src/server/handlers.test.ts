@@ -566,7 +566,7 @@ describe("agent builder handler dispatch", () => {
         expect(text).toContain("Plan: each row is a book, from https://books.toscrape.com, all listing pages. Fields: title, rating.");
         expect(text).toContain('Guessed without asking: "all listing pages" (default), "rating field" (assumption).');
         expect(text).toContain("Plan check: 1 met, 1 partial, 0 unmet.");
-        expect(text).toContain("- field:rating: partial (empty on 3 of 20 rows)");
+        expect(text).toContain("- rating field: partial (empty on 3 of 20 rows)");
         expect(text).toContain('1. Every page? "Every page" / "First page only"');
       } finally {
         vi.useRealTimers();
@@ -1218,10 +1218,83 @@ describe("agent builder handler dispatch", () => {
       const text = (result.content[0] as { text: string }).text;
       expect(text).toMatch(/^\*\*Agent ready: Mystery books \(agent 7\)\*\*/);
       // A client that shows only the text still gets the rows.
-      expect(text).toContain(`Sample (20 rows from ${sample.pageUrl}, more pages exist):`);
+      expect(text).toContain(`Rows from the build's test run, which stops early, so the Agent's own run can return more (20 rows from ${sample.pageUrl}, more pages exist):`);
       expect(text).toContain("| title | price |");
       expect(text).toContain("| Sharp Objects | £47.82 |");
       expect((result.structuredContent as { sample?: unknown }).sample).toEqual(sample);
+    });
+
+    const testRun = {
+      columns: ["name", "city"],
+      rows: [{ name: "Store A", city: "Tolleson" }, { name: "Store B", city: "Northglenn" }, { name: "Store C", city: "Vancouver" }, { name: "Store D", city: "Surprise" }],
+      totalRows: 10,
+      pageUrl: "https://example.com/locations",
+      hasScreenshot: true,
+    };
+    const plan = { item: { text: "a store", provenance: "user" }, navigation: [{ text: "Open each store's page", provenance: "default" }] };
+
+    it("returns as soon as a test run returns rows while building, with 3 rows and the page's screenshot", async () => {
+      vi.useFakeTimers();
+      try {
+        vi.mocked(mockApiClient.getAgentBuildStatus)
+          .mockResolvedValueOnce(status({ status: "processing", plan }))
+          .mockResolvedValueOnce(status({ status: "processing", plan }))
+          .mockResolvedValue(status({ status: "processing", plan, sample: testRun }));
+        const getAgentBuildScreenshot = vi.fn().mockResolvedValue({ contentType: "image/jpeg", imageBase64: "/9j/4AAQ" });
+        Object.assign(mockApiClient, { getAgentBuildScreenshot });
+
+        const resultPromise = client.callTool({ name: "get_agent_build_status", arguments: { sessionId: "ab_rows", waitSeconds: 45 } });
+        await vi.advanceTimersByTimeAsync(5_000);
+        const result = await resultPromise;
+
+        expect(result.structuredContent).toMatchObject({ stage: "Testing the Agent", done: false });
+        const text = textOf(result);
+        expect(text).toMatch(/^\*\*Building your Agent: Testing the Agent\*\*/);
+        expect(text).toContain("New since the last update: a test run of the Agent returned rows (below).");
+        expect(text).toContain("Rows from a test run so far (10 rows from https://example.com/locations):");
+        expect(text).toContain("| Store C | Vancouver |");
+        expect(text).not.toContain("Store D");
+        expect(result.content).toContainEqual({ type: "image", data: "/9j/4AAQ", mimeType: "image/jpeg" });
+        expect(getAgentBuildScreenshot).toHaveBeenCalledWith("ab_rows", expect.anything());
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("leaves the screenshot out when the rows are not new in this call, and says nothing changed", async () => {
+      vi.useFakeTimers();
+      try {
+        vi.mocked(mockApiClient.getAgentBuildStatus).mockResolvedValue(status({ status: "processing", plan, sample: testRun }));
+        const getAgentBuildScreenshot = vi.fn();
+        Object.assign(mockApiClient, { getAgentBuildScreenshot });
+
+        const resultPromise = client.callTool({ name: "get_agent_build_status", arguments: { sessionId: "ab_same", waitSeconds: 45 } });
+        await vi.advanceTimersByTimeAsync(50_000);
+        const result = await resultPromise;
+
+        expect(textOf(result)).toContain("Nothing new in the last 45 s: the build is still working.");
+        expect(textOf(result)).toContain("| Store A | Tolleson |");
+        expect(result.content).toHaveLength(1);
+        expect(getAgentBuildScreenshot).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("keeps the finished card when the screenshot cannot be read, and names report lines as the plan words them", async () => {
+      vi.mocked(mockApiClient.getAgentBuildStatus).mockResolvedValueOnce(status({
+        status: "completed", agentId: 8, agentName: "Stores", plan, sample: testRun,
+        report: { met: 1, partial: 0, unmet: 1, lines: { "navigation:0": { status: "unmet", evidence: "not in the agent" } } },
+      }));
+      Object.assign(mockApiClient, {
+        getAgentBuildScreenshot: vi.fn().mockRejectedValue(new ApiRequestError(404, "Not Found", "No screenshot for this session", "/screenshot")),
+      });
+
+      const result = await client.callTool({ name: "get_agent_build_status", arguments: { sessionId: "ab_done" } });
+
+      expect(result.isError).toBeFalsy();
+      expect(result.content).toHaveLength(1);
+      expect(textOf(result)).toContain(`- "Open each store's page": unmet (not in the agent)`);
     });
   });
 

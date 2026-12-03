@@ -834,6 +834,12 @@ export interface AgentBuildSample {
   screenshotPath?: string | null;
 }
 
+/** GET /agent-builder/{sessionId}/screenshot: the sample page's screenshot. */
+export interface AgentBuildScreenshot {
+  contentType: string;
+  imageBase64: string;
+}
+
 /** The `report` of a finished build: Plan lines graded met, partial or unmet, plus open questions. */
 export interface AgentBuildReport {
   lines?: Record<string, { status: string; evidence?: string | null }>;

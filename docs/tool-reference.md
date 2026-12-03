@@ -1358,7 +1358,9 @@ sessionId: "ab_553abb2901ed4248a480aef155ab334b". The build keeps running on Seq
 
 ### get_agent_build_status
 
-Check an agent build. With `waitSeconds`, the call waits on the server and returns as soon as the status changes or the plan appears, or when the wait ends, sending progress notifications meanwhile. Without it, the call reads the status once and returns.
+Check an agent build. With `waitSeconds`, the call waits on the server and returns as soon as the status changes, the plan appears or a test run returns new rows, or when the wait ends, sending progress notifications meanwhile. Without it, the call reads the status once and returns.
+
+When a test run's rows are new in the call, or the build has finished, the result also carries the screenshot of the page the rows came from as `image` content after the card (a JPEG of about 50 KB; left out above 400 KB or when the API has none).
 
 **Status values:**
 - `processing` — AI is still building. `done` is false.
@@ -1367,7 +1369,7 @@ Check an agent build. With `waitSeconds`, the call waits on the server and retur
 - `error` — Build failed. `error` holds a fixed message.
 - `cancelled` — `stop_agent_build` was called while processing.
 
-**Stages** (`stage`): `Starting`, `Looking at the page`, `Building the Agent`, `Checking` (no status read succeeded during this call; the build is not affected, call again), `Task completed`, `Partially completed`, `Failed`, `Stopped`, `Ended` (the session is gone, usually because the build finished a while ago; `done` is true, and an Agent it saved is in `list_agents`).
+**Stages** (`stage`): `Starting`, `Looking at the page`, `Building the Agent`, `Testing the Agent` (a test run returned rows; the card shows up to 3 of them), `Checking` (no status read succeeded during this call; the build is not affected, call again), `Task completed`, `Partially completed`, `Failed`, `Stopped`, `Ended` (the session is gone, usually because the build finished a while ago; `done` is true, and an Agent it saved is in `list_agents`).
 
 > **Following a build:** call with `waitSeconds: 45` until `done` is true, relaying each card to the user as one status line. If the user has asked for a different cadence, honor it. The [`inspect-agent-draft`](prompts-reference.md#inspect-agent-draft) prompt accepts a `pollingPreference` argument that gets forwarded into the model's instructions.
 

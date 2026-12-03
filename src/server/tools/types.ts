@@ -1,7 +1,8 @@
 import type { SequentumApiClient } from "../../api/api-client.js";
 
 export type CallToolResult = {
-  content: Array<{ type: "text"; text: string }>;
+  /** Text first; the build tools may add an image (the sample page's screenshot) after it. */
+  content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
   /** Present on tools that declare an outputSchema. The SDK validates it. */
   structuredContent?: unknown;
   isError?: true;
@@ -45,8 +46,8 @@ export function jsonResult(value: unknown): CallToolResult {
  * from both, as JSON.stringify drops them.
  */
 export function structuredResult(value: unknown): CallToolResult {
-  const result = jsonResult(value);
-  return { ...result, structuredContent: JSON.parse(result.content[0].text) };
+  const text = JSON.stringify(value, null, 2);
+  return { content: [{ type: "text", text }], structuredContent: JSON.parse(text) };
 }
 
 /**
