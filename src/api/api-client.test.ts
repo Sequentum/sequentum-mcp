@@ -3199,6 +3199,23 @@ describe("SequentumApiClient - Agent Builder", () => {
       await expect(client.getAgentBuildStatus("sess-1")).rejects.toBeInstanceOf(ApiRequestError);
       expect(fetch).toHaveBeenCalledTimes(4);
     });
+
+    it("getAgentBuildStatus stops at once, with no retry, when its signal aborts", async () => {
+      // The fetch hangs until aborted, as a slow upstream would.
+      vi.mocked(fetch).mockImplementation(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            const signal = (init as RequestInit).signal!;
+            signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+          })
+      );
+      const controller = new AbortController();
+      const read = client.getAgentBuildStatus("sess-1", controller.signal);
+      controller.abort();
+
+      await expect(read).rejects.toMatchObject({ name: "AbortError" });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("getAgentBuildTask", () => {

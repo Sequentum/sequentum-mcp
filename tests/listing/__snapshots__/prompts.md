@@ -67,4 +67,4 @@ Build a new web scraping agent from a natural language description using the AI 
 Inspect the current state of an in-progress agent build session. Shows the draft agent details once the AI has finished building, so the user can decide whether to save or discard it.
 
 - `sessionId` (required): The session ID returned by start_agent_build.
-- `pollingPreference`: Optional hint for how aggressively to poll get_agent_build_status if the session is still in progress. Examples: 'fast' (every 2–3s), 'normal' (start ~5s, back off to ~15s), 'slow' (every 30s), or a free-form instruction like 'poll every 5 seconds'. If omitted, a moderate cadence with backoff is used.
+- `pollingPreference`: Optional hint for how aggressively to poll get_agent_build_status if the session is still in progress. Examples: 'fast' (every 2–3s), 'normal' (start ~5s, back off to ~15s), 'slow' (every 30s), or a free-form instruction like 'poll every 5 seconds'. If omitted, each status call waits up to 45 seconds for a change (waitSeconds 45).

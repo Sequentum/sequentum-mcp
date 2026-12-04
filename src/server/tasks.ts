@@ -8,14 +8,14 @@ import {
 } from "@modelcontextprotocol/server";
 import type { SequentumApiClient } from "../api/api-client.js";
 import { ApiRequestError, AuthenticationError, type ExternalAgentBuildTaskResponse } from "../api/types.js";
-import { AGENT_BUILD_ERROR_MESSAGE } from "./constants.js";
+import { TASK_MARKER_META_KEY } from "./constants.js";
+import { apiElapsed, statusResult } from "./tools/builds.js";
 import { DEBUG } from "./tools/shared.js";
-import { structuredResult, type CallToolResult } from "./tools/types.js";
+import type { CallToolResult } from "./tools/types.js";
 
 /** Extension id a client declares to receive MCP Tasks. */
 export const TASKS_EXTENSION_ID = "io.modelcontextprotocol/tasks";
-/** `_meta` key that marks a tool result as the start of a task. */
-export const TASK_MARKER_META_KEY = "com.sequentum/task";
+export { TASK_MARKER_META_KEY };
 export const TASK_POLL_INTERVAL_MS = 5000;
 /** How long a finished task's result stays retrievable. */
 export const TASK_RESULT_RETENTION_MS = 3_600_000;
@@ -102,7 +102,12 @@ export function toCreateTaskResult(marker: TaskMarker, now: Date): CreateTaskRes
   };
 }
 
-export function toTaskGetResult(task: ExternalAgentBuildTaskResponse, taskId: string, now: Date): TaskGetResult {
+export function toTaskGetResult(
+  task: ExternalAgentBuildTaskResponse,
+  taskId: string,
+  now: Date,
+  controlCenterUrl?: string
+): TaskGetResult {
   const { createdAt: rawCreatedAt, finishedAt, expiresAt: _expiresAt, ...body } = task;
   // A body without a parseable createdAt (a proxy, a malformed reply) counts as created now.
   const createdAt = timestampOr(rawCreatedAt, now);
@@ -121,30 +126,17 @@ export function toTaskGetResult(task: ExternalAgentBuildTaskResponse, taskId: st
     ttlMs: elapsedMs(createdAt, finished) + TASK_RESULT_RETENTION_MS,
   };
 
-  if (body.status === "completed" || body.status === "ready") {
-    const { error: _unused, ...rest } = body;
-    return { ...finishedFields, status: "completed", result: structuredResult({ ...rest, sessionId: taskId }) };
-  }
-
-  if (body.status === "error") {
-    // Same generic message as the blocking path; the raw error text is never exposed.
-    return {
-      ...finishedFields,
-      status: "completed",
-      result: { content: [{ type: "text", text: AGENT_BUILD_ERROR_MESSAGE }], isError: true },
-    };
-  }
-
-  if (body.status === "cancelled") {
-    if (body.error) {
-      // Built explicitly so no other field of the response body reaches the client.
-      return {
-        ...finishedFields,
-        status: "completed",
-        result: { ...structuredResult({ status: "cancelled", sessionId: taskId, error: body.error }), isError: true },
-      };
-    }
+  // A cancelled build without a reason is a cancelled task; every other end is the blocking
+  // path's status card (an error is isError with the fixed message, never the raw error text).
+  if (body.status === "cancelled" && !body.error) {
     return { ...finishedFields, status: "cancelled" };
+  }
+  if (body.status === "completed" || body.status === "ready" || body.status === "error" || body.status === "cancelled") {
+    const elapsedSeconds = apiElapsed(body) ?? Math.round(elapsedMs(createdAt, finished) / 1000);
+    // PR 83 shows the task endpoint's stop reason to the user; any other error text stays hidden.
+    const reason = body.status === "cancelled" ? body.error ?? undefined : undefined;
+    const result = statusResult({ status: body }, { sessionId: taskId, elapsedSeconds, controlCenterUrl, reason }, true);
+    return { ...finishedFields, status: "completed", result };
   }
 
   // A status this server does not know yet: keep the client polling rather than guess an outcome.
@@ -268,7 +260,7 @@ function withoutTaskMarker(result: Record<string, unknown>): Record<string, unkn
  * including a 401 that cannot become an HTTP 401, is a fixed -32603 that never carries the
  * upstream text.
  */
-export function installTaskSupport(server: McpServer, apiClient: SequentumApiClient): void {
+export function installTaskSupport(server: McpServer, apiClient: SequentumApiClient, controlCenterUrl?: string): void {
   const handlers = (server.server as unknown as { _requestHandlers?: unknown })._requestHandlers;
   if (!(handlers instanceof Map) || !handlers.has("tools/call")) {
     throw new Error("MCP Tasks: the SDK's tools/call handler was not found; check the SDK version");
@@ -293,10 +285,7 @@ export function installTaskSupport(server: McpServer, apiClient: SequentumApiCli
       }
       throw internalError("tasks/get", taskId, error, "Build status is unavailable");
     }
-    if (DEBUG && task.status === "error" && task.error) {
-      console.error(`[DEBUG] Agent build session ${taskId} failed: ${task.error}`);
-    }
-    return { ...toTaskGetResult(task, taskId, new Date()) };
+    return { ...toTaskGetResult(task, taskId, new Date(), controlCenterUrl) };
   });
 
   server.server.setRequestHandler("tasks/cancel", { params: taskParamsSchema }, async ({ taskId }, ctx) => {

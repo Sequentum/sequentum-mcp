@@ -237,13 +237,13 @@ function logEraLine(ctx: McpRequestContext, trace: TraceContext, extensions: str
  * @param apiBaseUrl - Base URL of the Sequentum API
  * @param version - The server version string from package.json
  * @param skills - The skills from loadWorkflowSkills, shared by every request
- * @param options - Passed through to createMcpServer (`tasksEnabled` defaults to MCP_TASKS_ENABLED)
+ * @param options - Passed through to createMcpServer (`tasksEnabled` defaults to MCP_TASKS_ENABLED; `controlCenterUrl` is the public origin build results link to)
  */
 export function createSequentumMcpHandler(
   apiBaseUrl: string,
   version: string,
   skills: WorkflowSkills,
-  options: { tasksEnabled?: boolean } = {}
+  options: { tasksEnabled?: boolean; controlCenterUrl?: string } = {}
 ): McpHttpHandler {
   // installTaskSupport runs inside the per-request factory, so a missing SDK internal would
   // otherwise fail every /mcp request. Build one throwaway server now so it fails at startup.
