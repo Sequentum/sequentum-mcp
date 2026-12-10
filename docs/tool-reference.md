@@ -1048,6 +1048,7 @@ Space details with `id`, `name`, `organizationId`, `created` and, where availabl
 ```
 Tell me about space 123
 Show space details
+Tell me about the Production folder
 ```
 
 ---

@@ -51,18 +51,26 @@ API. People using an MCP client often say **folder**, so the MCP treats the two 
 with "space" leading:
 
 - The first mention of a space on each surface (a tool, resource, prompt or skill
-  description, a reference doc) reads "space (a folder of agents)", or "spaces (folders of
-  agents)"; later mentions say "space". "Folder" otherwise appears only in that introduction
-  and in example user phrasings such as 'Show my folders'.
+  description) reads "space (a folder of agents)", or "spaces (folders of agents)"; later
+  mentions say "space". A tool or prompt and the descriptions of its space arguments are one
+  surface, read in that order, so only the first of them carries the introduction. "Folder"
+  otherwise appears only in that introduction and in example user phrasings such as 'Show my
+  folders'. A reference doc introduces a space where it first explains spaces; a doc section
+  that copies a served description may keep its introduction.
 - Identifiers always say space, never folder: tool names, argument names, resource URIs and
   prompt arguments. A new tool is `create_space`, not `create_folder`; an argument is
   `targetSpaceId`, not `folderId`.
 - Leaving out a space means the caller's **Personal** agents. Personal is not a space and has
   no `spaceId`. Never write "the default space".
 
-`tests/listing/space-terminology.test.ts` enforces this. It finds every tool whose name or
-argument names mention a space, every `sequentum://spaces*` resource, every prompt with a
-space argument and every skill whose description mentions a space, so a new one is checked
-without being listed. `tests/listing/__snapshots__/tool-identifiers.json` holds every tool's
-name and argument names and types: it changes only when an identifier does, never for a
-wording change.
+`tests/listing/space-terminology.test.ts` enforces this on what the server serves. It finds
+every tool whose name or argument names (at any depth) mention a space, every
+`sequentum://spaces*` resource, every prompt with a space argument and every skill whose name
+or description mentions a space, so a new one is checked without being listed. For each it
+checks the introduction and that "folder" appears nowhere else outside quoted examples; it
+checks every identifier, skill names included, for "folder", and every served text, source
+file, skill and reference doc for "default space". The reference docs' wording is kept by
+hand.
+`tests/listing/__snapshots__/tool-identifiers.json` holds every tool's name and its
+arguments' names, types, enum values and required lists: it changes only when one of those
+does, never for a wording change.
