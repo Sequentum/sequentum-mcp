@@ -751,7 +751,7 @@ export type AgentBuilderSessionStatus =
 export interface ExternalStartAgentBuildRequest {
   /** Natural language prompt (10–5000 chars, trimmed). */
   prompt: string;
-  /** Optional space ID. Uses the default space if omitted. */
+  /** Optional space ID. Omitted: the agent is saved to the caller's Personal agents. */
   spaceId?: number;
 }
 

@@ -43,3 +43,26 @@ If a server cannot start, the failure includes its stderr.
   needs a route there; an unserved route answers 404 naming the path.
 - Every test file resets the fake's state first (`fakeCc.reset()`), so files never depend
   on each other.
+
+## Terminology: spaces
+
+Sequentum calls a collection of agents a **space**, everywhere from the Control Center to the
+API. People using an MCP client often say **folder**, so the MCP treats the two as synonyms
+with "space" leading:
+
+- The first mention of a space on each surface (a tool, resource, prompt or skill
+  description, a reference doc) reads "space (a folder of agents)", or "spaces (folders of
+  agents)"; later mentions say "space". "Folder" otherwise appears only in that introduction
+  and in example user phrasings such as 'Show my folders'.
+- Identifiers always say space, never folder: tool names, argument names, resource URIs and
+  prompt arguments. A new tool is `create_space`, not `create_folder`; an argument is
+  `targetSpaceId`, not `folderId`.
+- Leaving out a space means the caller's **Personal** agents. Personal is not a space and has
+  no `spaceId`. Never write "the default space".
+
+`tests/listing/space-terminology.test.ts` enforces this. It finds every tool whose name or
+argument names mention a space, every `sequentum://spaces*` resource, every prompt with a
+space argument and every skill whose description mentions a space, so a new one is checked
+without being listed. `tests/listing/__snapshots__/tool-identifiers.json` holds every tool's
+name and argument names and types: it changes only when an identifier does, never for a
+wording change.

@@ -46,7 +46,7 @@ List web scraping agents with IDs, names, status, and configuration. USE THIS FI
     },
     "spaceId": {
       "type": "number",
-      "description": "Filter by space ID. Use list_spaces first to find space IDs."
+      "description": "Filter by space (a folder of agents): the space's ID. Use list_spaces first to find space IDs."
     },
     "search": {
       "type": "string",

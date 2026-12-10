@@ -74,7 +74,7 @@ export const prompts: Prompt[] = [
   {
     name: "space-overview",
     description:
-      "Get a comprehensive overview of all agents in a space including their " +
+      "Get a comprehensive overview of all agents in a space (a folder of agents) including their " +
       "statuses, recent activity, and any failures.",
     arguments: [
       {
@@ -145,8 +145,8 @@ export const prompts: Prompt[] = [
       {
         name: "spaceName",
         description:
-          "Optional name of the space to save the agent to. " +
-          "If omitted, the default space is used.",
+          "Optional name of the space (a folder of agents) to save the agent to. " +
+          "If omitted, the agent is saved to the caller's Personal agents.",
         required: false,
       },
     ],

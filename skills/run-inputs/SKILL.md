@@ -1,6 +1,6 @@
 ---
 name: run-inputs
-description: Use when starting a Sequentum agent run, running every agent in a space, or creating a schedule with input parameters, secrets, synchronous mode, parallelism, exclusive runs or wait-on-failure.
+description: Use when starting a Sequentum agent run, running every agent in a space (a folder of agents), or creating a schedule with input parameters, secrets, synchronous mode, parallelism, exclusive runs or wait-on-failure.
 ---
 
 # Sequentum run inputs and run options
