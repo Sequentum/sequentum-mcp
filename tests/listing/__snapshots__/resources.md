@@ -14,7 +14,7 @@ URI: `sequentum://spaces`
 
 MIME type: application/json
 
-List of all accessible spaces (folders for organizing agents). Shows id, name, and description for each space.
+List of all accessible spaces (folders of agents). Shows id, name, and description for each space.
 
 ## Credits Balance
 
@@ -134,7 +134,7 @@ URI: `skill://run-inputs/SKILL.md`
 
 MIME type: text/markdown
 
-Use when starting a Sequentum agent run, running every agent in a space, or creating a schedule with input parameters, secrets, synchronous mode, parallelism, exclusive runs or wait-on-failure.
+Use when starting a Sequentum agent run, running every agent in a space (a folder of agents), or creating a schedule with input parameters, secrets, synchronous mode, parallelism, exclusive runs or wait-on-failure.
 
 ## run-outcomes
 
@@ -224,7 +224,7 @@ URI: `sequentum://spaces/{spaceId}`
 
 MIME type: application/json
 
-Details of a specific space including name, description, organizationId, and created/updated dates.
+Details of a specific space (a folder of agents) including name, description, organizationId, and created/updated dates.
 
 ## Space Agents
 
@@ -232,7 +232,7 @@ URI: `sequentum://spaces/{spaceId}/agents`
 
 MIME type: application/json
 
-List of agents belonging to a specific space. Shows id, name, status, configType, and lastActivity for each agent.
+List of agents belonging to a specific space (a folder of agents). Shows id, name, status, configType, and lastActivity for each agent.
 
 ## Agent Runs
 

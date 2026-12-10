@@ -32,7 +32,7 @@ Start an agent and monitor it until completion. Finds the agent, reviews its inp
 
 ## space-overview
 
-Get a comprehensive overview of all agents in a space including their statuses, recent activity, and any failures.
+Get a comprehensive overview of all agents in a space (a folder of agents) including their statuses, recent activity, and any failures.
 
 - `spaceName` (required): The name of the space to review.
 
@@ -60,7 +60,7 @@ Compare the last successful and last failed runs of an agent to identify what ch
 Build a new web scraping agent from a natural language description using the AI agent builder. Calls start_agent_build, which waits internally for the build to complete and returns the agentId directly. The agent is saved to the workspace automatically once the AI completes the build.
 
 - `prompt` (required): What you want to scrape or automate, in your own words. Keep it as close to your natural phrasing as possible — the agent builder infers technical details (pagination, lazy-load, output format, etc.) server-side. Must be between 10 and 5000 characters.
-- `spaceName`: Optional name of the space to save the agent to. If omitted, the default space is used.
+- `spaceName`: Optional name of the space (a folder of agents) to save the agent to. If omitted, the agent is saved to the caller's Personal agents.
 
 ## inspect-agent-draft
 

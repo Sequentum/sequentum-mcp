@@ -14,7 +14,7 @@ The Sequentum MCP Server provides 11 prompts -- reusable instruction templates t
 | **Health & Monitoring** | | |
 | [`agent-health-check`](#agent-health-check) | Comprehensive health overview for an agent | `agentName` (required) |
 | [`daily-operations-report`](#daily-operations-report) | Daily ops report across all agents | *(none)* |
-| [`space-overview`](#space-overview) | Overview of all agents in a space | `spaceName` (required) |
+| [`space-overview`](#space-overview) | Overview of all agents in a space (a folder of agents) | `spaceName` (required) |
 | **Execution** | | |
 | [`run-and-monitor`](#run-and-monitor) | Start an agent and monitor until completion | `agentName` (required) |
 | [`schedule-agent`](#schedule-agent) | Walk through creating a schedule | `agentName` (required), `scheduleDescription` (optional) |
@@ -150,7 +150,7 @@ What happened with my agents today?
 
 ### space-overview
 
-Get a comprehensive overview of all agents in a space including their statuses, recent activity, and any failures.
+Get a comprehensive overview of all agents in a space (a folder of agents) including their statuses, recent activity, and any failures.
 
 #### Arguments
 
@@ -308,7 +308,7 @@ Build a new web scraping agent from a natural language description using the AI 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `prompt` | string | Yes | What you want to scrape or automate, in your own words. The agent builder infers technical details (pagination, lazy-load, output format, etc.) server-side. Must be 10–5000 characters. |
-| `spaceName` | string | No | Name of the space to save the agent to. Resolved to a `spaceId` via `search_space_by_name`. Uses the default space if omitted. |
+| `spaceName` | string | No | Name of the space (a folder of agents) to save the agent to. Resolved to a `spaceId` via `search_space_by_name`. If omitted, the agent is saved to the caller's Personal agents. |
 
 #### Workflow
 

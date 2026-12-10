@@ -16,7 +16,7 @@ Title: List Spaces
 
 ## Description
 
-List all accessible spaces (folders for organizing agents into groups). Answers: 'What spaces do I have?', 'Show my folders', 'List agent groups'. Returns: Array of spaces with id, name, created and, where available, scope and access. USE THIS to find spaceId before using get_space_agents or filtering list_agents by space.
+List all accessible spaces (folders of agents). Answers: 'What spaces do I have?', 'Show my folders', 'List agent groups'. Returns: Array of spaces with id, name, created and, where available, scope and access. USE THIS to find spaceId before using get_space_agents or filtering list_agents by space.
 
 ## inputSchema
 

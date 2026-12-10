@@ -32,7 +32,7 @@ Start an AI-powered build of a new agent from a natural language prompt. The cal
     },
     "spaceId": {
       "type": "number",
-      "description": "Optional space ID to associate the agent with. Use search_space_by_name to get the ID from a name. If omitted, the default space is used."
+      "description": "Optional ID of the space (a folder of agents) to save the agent to. Resolve a space by name with search_space_by_name. If omitted, the agent is saved to the caller's Personal agents."
     },
     "waitForCompletion": {
       "type": "boolean",

@@ -16,7 +16,7 @@ Title: Get Space Agents
 
 ## Description
 
-List all agents that belong to a specific space. Answers: 'What agents are in space X?', 'Show agents in the Production folder'. Returns: Array of agents in the space with id, name, status, configType, lastActivity. ALTERNATIVE: You can also use list_agents with spaceId filter. COUNTING: If you only need how many agents are in the space, call get_space_agent_count instead of counting this array — counting a long list by hand is error-prone.
+List all agents that belong to a specific space (a folder of agents). Answers: 'What agents are in space X?', 'Show agents in the Production folder'. Returns: Array of agents in the space with id, name, status, configType, lastActivity. ALTERNATIVE: You can also use list_agents with spaceId filter. COUNTING: If you only need how many agents are in the space, call get_space_agent_count instead of counting this array — counting a long list by hand is error-prone.
 
 ## inputSchema
 

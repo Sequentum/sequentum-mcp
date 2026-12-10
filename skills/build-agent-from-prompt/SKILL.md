@@ -11,7 +11,7 @@ Build a new agent with the Agent Builder from the description the user gave.
 
 Follow these steps:
 
-1. If the user named a space, first use search_space_by_name to find it and pass its spaceId to start_agent_build; otherwise omit spaceId and the default space is used.
+1. If the user named a space (a folder of agents) to save the agent in, first use search_space_by_name to find it and pass its spaceId to start_agent_build; otherwise omit spaceId and the agent is saved to the caller's Personal agents.
 2. Use start_agent_build with the user's description as the prompt. It returns within about 45 seconds with a status card and a sessionId. While done is false, tell the user the stage in one line (when the card shows rows from a test run for the first time, show them too), then call get_agent_build_status with the sessionId and waitSeconds 45; repeat until done is true. The build keeps running even if a call is cut off.
    - status="completed": the agent was saved successfully. Report agentId and agentName to the user. Done — stop polling.
    - status="ready": the agent exists but may not be fully saved yet. Report agentId and agentName. Stop polling — no further action required.

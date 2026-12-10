@@ -38,7 +38,7 @@ export const tools: Tool[] = [
         },
         spaceId: {
           type: "number",
-          description: "Filter by space ID. Use list_spaces first to find space IDs.",
+          description: "Filter by space (a folder of agents): the space's ID. Use list_spaces first to find space IDs.",
         },
         search: {
           type: "string",
@@ -942,7 +942,7 @@ export const tools: Tool[] = [
   {
     name: "list_spaces",
     description:
-      "List all accessible spaces (folders for organizing agents into groups). " +
+      "List all accessible spaces (folders of agents). " +
       "Answers: 'What spaces do I have?', 'Show my folders', 'List agent groups'. " +
       "Returns: Array of spaces with id, name, created and, where available, scope and access. " +
       "USE THIS to find spaceId before using get_space_agents or filtering list_agents by space.",
@@ -959,8 +959,8 @@ export const tools: Tool[] = [
   {
     name: "get_space",
     description:
-      "Get details of a specific space, including its settings. " +
-      "Answers: 'Tell me about space X', 'Show space details'. " +
+      "Get details of a specific space (a folder of agents), including its settings. " +
+      "Answers: 'Tell me about space X', 'Show space details', 'Tell me about the Production folder'. " +
       "Returns: Space details with id, name, organizationId, created and, where available, scope and access.",
     inputSchema: {
       type: "object" as const,
@@ -981,7 +981,7 @@ export const tools: Tool[] = [
   {
     name: "get_space_agents",
     description:
-      "List all agents that belong to a specific space. " +
+      "List all agents that belong to a specific space (a folder of agents). " +
       "Answers: 'What agents are in space X?', 'Show agents in the Production folder'. " +
       "Returns: Array of agents in the space with id, name, status, configType, lastActivity. " +
       "ALTERNATIVE: You can also use list_agents with spaceId filter. " +
@@ -1006,7 +1006,7 @@ export const tools: Tool[] = [
   {
     name: "get_space_agent_count",
     description:
-      "Get the number of agents in a space as a single total. " +
+      "Get the number of agents in a space (a folder of agents) as a single total. " +
       "USE THIS for any question about how many agents a space contains — do NOT call " +
       "get_space_agents and count the results yourself. " +
       "Answers: 'How many agents are in space X?', 'What's the total agent count for the " +
@@ -1034,7 +1034,7 @@ export const tools: Tool[] = [
   {
     name: "search_space_by_name",
     description:
-      "Find a space by its name. Use when user mentions a space by name instead of ID. " +
+      "Find a space (a folder of agents) by its name. Use when user mentions a space by name instead of ID. " +
       "Answers: 'Find the Production space', 'Get the Bot Blocking folder'. " +
       "Returns: Matching space with id, name, created and, where available, scope and access. " +
       "NEXT STEP: Use the returned spaceId with get_space_agents or run_space_agents.",
@@ -1057,7 +1057,7 @@ export const tools: Tool[] = [
   {
     name: "run_space_agents",
     description:
-      "Start ALL agents in a space at once (batch operation). Useful for running a group of related agents together. " +
+      "Start ALL agents in a space (a folder of agents) at once (batch operation). Useful for running a group of related agents together. " +
       "Answers: 'Run all agents in space X', 'Execute the Production folder', 'Start all scrapers in Bot Blocking'. " +
       "Returns: Summary with totalAgents, agentsStarted, agentsFailed, and individual results. " +
       "WARNING: This starts multiple agents. Use get_space_agents first to see what will run. " +
@@ -1220,8 +1220,8 @@ export const tools: Tool[] = [
         spaceId: {
           type: "number",
           description:
-            "Optional space ID to associate the agent with. Use search_space_by_name to get the ID from a name. " +
-            "If omitted, the default space is used.",
+            "Optional ID of the space (a folder of agents) to save the agent to. Resolve a space by name with search_space_by_name. " +
+            "If omitted, the agent is saved to the caller's Personal agents.",
         },
         waitForCompletion: {
           type: "boolean",
