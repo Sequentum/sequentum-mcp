@@ -70,7 +70,7 @@ URI: `skill://build-agent-from-prompt/SKILL.md`
 
 MIME type: text/markdown
 
-Use when the user wants Sequentum to build a new web scraping or automation agent from a plain-language description. Runs the Agent Builder, waits for the build and shows the new agent.
+Use when the user wants Sequentum to build a new web scraping or automation agent from a plain-language description. Runs the Agent Builder, follows the build and shows the new agent.
 
 ## compare-runs
 

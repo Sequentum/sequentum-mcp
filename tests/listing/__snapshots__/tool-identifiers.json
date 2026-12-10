@@ -192,6 +192,9 @@
       "properties": {
         "sessionId": {
           "type": "string"
+        },
+        "waitSeconds": {
+          "type": "number"
         }
       }
     }

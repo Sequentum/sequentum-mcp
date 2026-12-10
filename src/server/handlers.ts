@@ -180,15 +180,17 @@ async function readResourceResult(uri: URL, apiClient: SequentumApiClient) {
  * @param version - The server version string from package.json
  * @param skills - The skills from loadWorkflowSkills; each prompt's text is an argument preamble followed by its skill body
  * @param options.tasksEnabled - Serve MCP Tasks for start_agent_build; defaults to MCP_TASKS_ENABLED
+ * @param options.controlCenterUrl - Public Control Center origin for links in build results; omitted, no links
  * @returns Configured MCP Server instance
  */
 export function createMcpServer(
   apiClient: SequentumApiClient,
   version: string,
   skills: WorkflowSkills,
-  options: { tasksEnabled?: boolean } = {}
+  options: { tasksEnabled?: boolean; controlCenterUrl?: string } = {}
 ): McpServer {
   const tasksEnabled = options.tasksEnabled ?? MCP_TASKS_ENABLED;
+  const controlCenterUrl = options.controlCenterUrl;
   // Capabilities are intentionally NOT declared: McpServer derives them from the
   // registrations below. (It advertises `listChanged: true` for each even though
   // this server never emits those notifications — a known, accepted SDK behaviour
@@ -306,14 +308,18 @@ export function createMcpServer(
           return await handler(toolArgs, {
             apiClient,
             sendProgress,
-            // start_agent_build stops the backend build when the client cancels
-            // mid-poll; ToolDeps.signal is required so this cannot be dropped.
+            // The build tools stop waiting (never the build) when the client cancels.
             signal: ctx.mcpReq.signal,
             tasksDeclared:
               tasksEnabled && clientDeclaresTasks(ctx.mcpReq.envelope as Record<string, unknown> | undefined),
+            controlCenterUrl,
           });
         } catch (error) {
-          return formatToolError(error);
+          const result = formatToolError(error);
+          // tools/builds.ts tags errors raised after a build started with its sessionId and next step.
+          const buildNote = error instanceof Error ? (error as { buildNote?: unknown }).buildNote : undefined;
+          if (typeof buildNote === "string") result.content[0].text += `\n${buildNote}`;
+          return result;
         }
       }
     );
@@ -410,7 +416,7 @@ export function createMcpServer(
 
   // Last, so the tools/call handler it wraps is already registered.
   if (tasksEnabled) {
-    installTaskSupport(server, apiClient);
+    installTaskSupport(server, apiClient, controlCenterUrl);
   }
 
   return server;

@@ -39,6 +39,7 @@ import {
   ExternalStartAgentBuildTaskResponse,
   ExternalAgentBuildTaskResponse,
   ExternalSessionStatusResponse,
+  AgentBuildScreenshot,
 } from "./types.js";
 import { beginUpstreamMutation, noteUpstreamUnauthorized } from "./upstream-auth.js";
 
@@ -62,6 +63,8 @@ interface CallOptions {
   timeoutMs?: number;
   /** Retries for this call (default: the client's maxRetries). */
   maxRetries?: number;
+  /** Aborts the call: the request in flight is cancelled and no retry follows. */
+  signal?: AbortSignal;
 }
 
 export class SequentumApiClient {
@@ -288,6 +291,7 @@ export class SequentumApiClient {
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      call.signal?.throwIfAborted();
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       const endMutation = mayChangeState ? beginUpstreamMutation() : undefined;
@@ -298,7 +302,7 @@ export class SequentumApiClient {
         const response = await fetch(url, {
           ...options,
           headers,
-          signal: controller.signal,
+          signal: call.signal ? AbortSignal.any([controller.signal, call.signal]) : controller.signal,
         });
 
         if (response.ok) {
@@ -330,6 +334,8 @@ export class SequentumApiClient {
         if (error instanceof ApiRequestError || error instanceof AuthenticationError) {
           throw error;
         }
+        // The caller gave up: not a timeout, so never retried.
+        call.signal?.throwIfAborted();
         if (error instanceof Error && error.name === "AbortError") {
           const timeoutError = new Error(`Request timeout after ${timeoutMs}ms: ${endpoint}`);
           // Retry timeouts on idempotent requests
@@ -1155,12 +1161,28 @@ export class SequentumApiClient {
    * Get the current status of an agent building session.
    * Lightweight polling endpoint — call this until status reaches a terminal value: "completed", "ready", "error", or "cancelled".
    * @param sessionId - The session ID returned from startAgentBuild
+   * @param signal - Aborts the read, including any retry still to come
    */
   async getAgentBuildStatus(
-    sessionId: string
+    sessionId: string,
+    signal?: AbortSignal
   ): Promise<ExternalSessionStatusResponse> {
     return this.request<ExternalSessionStatusResponse>(
-      `/api/v1/agent-builder/${encodeURIComponent(sessionId)}/status`
+      `/api/v1/agent-builder/${encodeURIComponent(sessionId)}/status`,
+      {},
+      { signal }
+    );
+  }
+
+  /**
+   * The screenshot of the page the build's sample rows came from (`sample.hasScreenshot`), as base64.
+   * One try, 2 s: a picture is a nice-to-have next to a status card, never worth a wait. 404 when there is none.
+   */
+  async getAgentBuildScreenshot(sessionId: string, signal?: AbortSignal): Promise<AgentBuildScreenshot> {
+    return this.request<AgentBuildScreenshot>(
+      `/api/v1/agent-builder/${encodeURIComponent(sessionId)}/screenshot`,
+      {},
+      { signal, timeoutMs: 2_000, maxRetries: 0 }
     );
   }
 

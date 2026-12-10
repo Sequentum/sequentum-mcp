@@ -8,7 +8,6 @@ import {
   toTaskGetResult,
   unavailableTaskResult,
 } from "./tasks.js";
-import { structuredResult } from "./tools/types.js";
 
 const now = new Date("2026-11-27T12:10:00Z");
 const createdAt = "2026-11-27T12:00:00Z";
@@ -102,7 +101,7 @@ describe("toTaskGetResult", () => {
   });
 
   for (const status of ["completed", "ready"] as const) {
-    it(`maps ${status} to a completed task with the blocking-path result`, () => {
+    it(`maps ${status} to a completed task with the blocking path's status card`, () => {
       const body: ExternalAgentBuildTaskResponse = {
         status,
         agentId: 42,
@@ -112,11 +111,24 @@ describe("toTaskGetResult", () => {
         finishedAt,
         expiresAt: "2026-11-27T13:05:00Z",
       };
-      const result = toTaskGetResult(body, taskId, now);
+      const result = toTaskGetResult(body, taskId, now, "https://cc.example.test");
       expect(result.status).toBe("completed");
-      expect(result.result).toEqual(
-        structuredResult({ status, agentId: 42, agentName: "Agent", plan: { lines: [] }, sessionId: taskId }),
-      );
+      expect(result.result?.isError).toBeUndefined();
+      expect(result.result?.structuredContent).toMatchObject({
+        status,
+        agentId: 42,
+        agentName: "Agent",
+        plan: { lines: [] },
+        sessionId: taskId,
+        stage: "Task completed",
+        done: true,
+        elapsedSeconds: 300,
+        agentUrl: "https://cc.example.test/space/0/config/42/details/runs",
+      });
+      expect(result.result?.structuredContent).not.toHaveProperty("createdAt");
+      const text = result.result?.content[0].text ?? "";
+      expect(text).toMatch(/^\*\*Agent ready: Agent \(agent 42\)\*\* · built in 5 min 0 s\n/);
+      expect(text).toContain(`sessionId: "${taskId}". The build is finished.`);
       expect(result.ttlMs).toBe(300_000 + 3_600_000);
       expect(result.lastUpdatedAt).toBe(finishedAt);
     });
@@ -130,7 +142,8 @@ describe("toTaskGetResult", () => {
     );
     expect(result.status).toBe("completed");
     expect(result.result?.isError).toBe(true);
-    expect(result.result?.content[0].text).toBe(AGENT_BUILD_ERROR_MESSAGE);
+    expect(result.result?.content[0].text).toContain(AGENT_BUILD_ERROR_MESSAGE);
+    expect(result.result?.structuredContent).toMatchObject({ sessionId: taskId, stage: "Failed", done: true, error: AGENT_BUILD_ERROR_MESSAGE });
     expect(JSON.stringify(result)).not.toContain("stack trace");
   });
 
@@ -145,26 +158,9 @@ describe("toTaskGetResult", () => {
     const result = toTaskGetResult({ status: "cancelled", error: message, createdAt, finishedAt }, taskId, now);
     expect(result.status).toBe("completed");
     expect(result.result?.isError).toBe(true);
-    expect(result.result?.structuredContent).toEqual({ status: "cancelled", sessionId: taskId, error: message });
-    expect(JSON.parse(result.result?.content[0].text ?? "")).toEqual({
-      status: "cancelled",
-      sessionId: taskId,
-      error: message,
-    });
-  });
-
-  it("builds the cancelled error result from status, sessionId and error only", () => {
-    const message = "Your organization has run out of credits.";
-    const body = {
-      status: "cancelled",
-      error: message,
-      agentId: 42,
-      plan: { lines: [] },
-      createdAt,
-      finishedAt,
-    } as ExternalAgentBuildTaskResponse;
-    const result = toTaskGetResult(body, taskId, now);
-    expect(result.result?.structuredContent).toEqual({ status: "cancelled", sessionId: taskId, error: message });
+    expect(result.result?.structuredContent).toMatchObject({ status: "cancelled", sessionId: taskId, error: message, stage: "Stopped", done: true });
+    expect(result.result?.content[0].text).toContain(`Reason: ${message}`);
+    expect(result.result?.content[0].text).toContain(`sessionId: "${taskId}"`);
   });
 
   it("maps an unknown status to working with a status message, never to cancelled", () => {
