@@ -45,7 +45,7 @@ The Sequentum MCP Server provides 43 tools across 9 categories for managing web 
 | [`get_agent_cost_breakdown`](#get_agent_cost_breakdown) | Get cost breakdown by usage type for an agent |
 | [`get_agent_runs_cost`](#get_agent_runs_cost) | Get individual run costs for an agent |
 | **Space Management** | |
-| [`list_spaces`](#list_spaces) | List all accessible spaces |
+| [`list_spaces`](#list_spaces) | List all accessible spaces (folders of agents) |
 | [`get_space`](#get_space) | Get details of a specific space |
 | [`get_space_agents`](#get_space_agents) | List agents in a space |
 | [`get_space_agent_count`](#get_space_agent_count) | Get the number of agents in a space |
@@ -76,7 +76,7 @@ List web scraping agents with IDs, names, status, and configuration.
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `status` | number | No | Filter by last run status. See [Run Status Values](#run-status-values). `6` Failure and `7` Failed are one filter, and so are `9` Completed and `10` Success. |
-| `spaceId` | number | No | Filter by space ID. Use `list_spaces` first to find space IDs. |
+| `spaceId` | number | No | Filter by space (a folder of agents): the space's ID. Use `list_spaces` first to find space IDs. |
 | `search` | string | No | Search by agent name (case-insensitive partial match). |
 | `configType` | string | No | Filter by type: `Agent`, `Command`, `Api`, or `Shared`. |
 | `sortColumn` | string | No | Column to sort by: `name`, `lastActivity`, `created`, `updated`, `status`, `configType`. |
@@ -1003,9 +1003,11 @@ List the 10 most expensive runs for agent X this month
 
 ## Space Management
 
+A space (a folder of agents) is how Sequentum groups agents; users often call it a folder. The tools, arguments and URIs keep the name `space`. Agents in no space are listed under "Personal", which is not a space.
+
 ### list_spaces
 
-List all accessible spaces (folders for organizing agents into groups).
+List all accessible spaces (folders of agents).
 
 #### Parameters
 
@@ -1046,6 +1048,7 @@ Space details with `id`, `name`, `organizationId`, `created` and, where availabl
 ```
 Tell me about space 123
 Show space details
+Tell me about the Production folder
 ```
 
 ---
@@ -1321,7 +1324,7 @@ Start a new AI-powered agent building session from a natural language descriptio
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `prompt` | string | Yes | What you want to scrape or automate, in your own words, passed through verbatim. The agent builder infers technical details (pagination, lazy-load, output format, etc.) server-side. Must be 10–5000 characters. |
-| `spaceId` | number | No | Space ID to associate the agent with. Uses the default space if omitted. |
+| `spaceId` | number | No | ID of the space (a folder of agents) to save the agent to. Resolve a space by name with `search_space_by_name`. If omitted, the agent is saved to the caller's Personal agents. |
 | `waitForCompletion` | boolean | No | If `true` (default), wait for the build and return the `agentId` in one call (up to about 5 minutes). If `false`, return the `sessionId` at once for polling with `get_agent_build_status`. |
 
 > **MCP Tasks:** When the server runs with `MCP_TASKS_ENABLED=true`, a client that declares the `io.modelcontextprotocol/tasks` extension on a 2026-07-28 `tools/call` gets a task at once (status `working`, poll interval 5 seconds) and reads the result through `tasks/get`; `tasks/cancel` stops the build. The finished result stays retrievable for 1 hour. Other clients, and calls with `waitForCompletion: false`, behave as described above. See [MCP Tasks](../README.md#mcp-tasks).

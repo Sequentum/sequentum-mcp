@@ -10,7 +10,7 @@ The Sequentum MCP Server exposes 18 resources -- read-only, URI-addressable data
 |----------|-----|-------------|
 | **Static Resources** | | |
 | [Agent List](#agent-list) | `sequentum://agents` | First page of all agents (up to 50) |
-| [Spaces](#spaces) | `sequentum://spaces` | All accessible spaces |
+| [Spaces](#spaces) | `sequentum://spaces` | All accessible spaces (folders of agents) |
 | [Credits Balance](#credits-balance) | `sequentum://billing/balance` | Current credits balance |
 | [Monthly Spending](#monthly-spending) | `sequentum://billing/spending` | Spending summary for current month |
 | [Agent Costs](#agent-costs-current-month) | `sequentum://billing/agents-usage` | Top agents by cost for current month |
@@ -55,7 +55,7 @@ Overview of all web scraping agents (first page, up to 50 agents). Shows `id`, `
 | **URI** | `sequentum://spaces` |
 | **MIME Type** | `application/json` |
 
-List of all accessible spaces (folders for organizing agents). Shows `id`, `name`, and `description` for each space.
+List of all accessible spaces (folders of agents). Shows `id`, `name`, and `description` for each space.
 
 > **See also:** [`list_spaces`](./tool-reference.md#list_spaces) tool for the equivalent tool-based access.
 
@@ -272,7 +272,7 @@ Diagnostics for the most recent failed run of an agent. Shows error message, pos
 | **URI Template** | `sequentum://spaces/{spaceId}` |
 | **MIME Type** | `application/json` |
 
-Details of a specific space including name, description, organizationId, and created/updated dates.
+Details of a specific space (a folder of agents) including name, description, organizationId, and created/updated dates.
 
 **Example:** `sequentum://spaces/42`
 
@@ -287,7 +287,7 @@ Details of a specific space including name, description, organizationId, and cre
 | **URI Template** | `sequentum://spaces/{spaceId}/agents` |
 | **MIME Type** | `application/json` |
 
-List of agents belonging to a specific space. Shows id, name, status, configType, and lastActivity for each agent.
+List of agents belonging to a specific space (a folder of agents). Shows id, name, status, configType, and lastActivity for each agent.
 
 **Example:** `sequentum://spaces/42/agents`
 

@@ -16,7 +16,7 @@ Title: Search Space by Name
 
 ## Description
 
-Find a space by its name. Use when user mentions a space by name instead of ID. Answers: 'Find the Production space', 'Get the Bot Blocking folder'. Returns: Matching space with id, name, created and, where available, scope and access. NEXT STEP: Use the returned spaceId with get_space_agents or run_space_agents.
+Find a space (a folder of agents) by its name. Use when user mentions a space by name instead of ID. Answers: 'Find the Production space', 'Get the Bot Blocking folder'. Returns: Matching space with id, name, created and, where available, scope and access. NEXT STEP: Use the returned spaceId with get_space_agents or run_space_agents.
 
 ## inputSchema
 
