@@ -56,7 +56,7 @@ const EXPECTED_TOOL_SCOPES: Record<string, readonly string[]> = {
     "get_space_agent_count",
     "search_space_by_name",
   ]),
-  ...forEach("spaces:write", ["run_space_agents"]),
+  ...forEach("spaces:write", ["create_space", "run_space_agents"]),
   ...forEach("billing:read", [
     "get_credits_balance",
     "get_spending_summary",

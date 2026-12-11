@@ -1,6 +1,6 @@
 # Tool Reference
 
-The Sequentum MCP Server provides 43 tools across 9 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
+The Sequentum MCP Server provides 44 tools across 9 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
 
 > **Pagination:** Tools that return lists (`list_agents`, `get_agent_runs`, `get_credit_history`, `get_agents_usage`, `get_agent_runs_cost`) support pagination via `pageIndex` (1-based) and `recordsPerPage`. When the result is paginated, the response includes the total count so you know if more pages are available.
 
@@ -50,6 +50,7 @@ The Sequentum MCP Server provides 43 tools across 9 categories for managing web 
 | [`get_space_agents`](#get_space_agents) | List agents in a space |
 | [`get_space_agent_count`](#get_space_agent_count) | Get the number of agents in a space |
 | [`search_space_by_name`](#search_space_by_name) | Find a space by name |
+| [`create_space`](#create_space) | Create a space (organization administrators only) |
 | [`run_space_agents`](#run_space_agents) | Start all agents in a space (batch) |
 | **Analytics & Diagnostics** | |
 | [`get_runs_summary`](#get_runs_summary) | Get aggregate run statistics for a date range |
@@ -1126,6 +1127,38 @@ Matching space with `id`, `name`, `organizationId`, `created` and, where availab
 ```
 Find the Production space
 Get the Bot Blocking folder
+```
+
+---
+
+### create_space
+
+Create a space in the user's organization, with default access and Private scope. The new space has no server group, no run retention settings and no User Group grants.
+
+Only organization administrators can create spaces. Requires the `spaces:write` scope.
+
+#### Parameters
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `name` | string | Yes | The new space's name: 3 to 50 characters, unique in the organization (not case-sensitive). "Commands" and "Command Templates" are reserved. |
+
+#### Returns
+
+The new space with `id`, `name`, `organizationId`, `created` and, where available, `scope` and `access`. Pass `id` as `start_agent_build`'s `spaceId` to build an agent into it.
+
+#### Errors
+
+| Condition | What happens |
+|-----------|-------------|
+| Caller is not an organization administrator | `Access Denied: Only organization administrators can create spaces` |
+| Name missing, shorter than 3 or longer than 50 characters, reserved, or already used | The Control Center's message naming the rule, for example `A space named 'Sales' already exists.` |
+
+#### Example Prompts
+
+```
+Create a space called Competitors
+Make a Sales folder and build an agent in it
 ```
 
 ---
