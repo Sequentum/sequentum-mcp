@@ -169,7 +169,7 @@ export const prompts: Prompt[] = [
           "Optional hint for how aggressively to poll get_agent_build_status if the session is still in progress. " +
           "Examples: 'fast' (every 2–3s), 'normal' (start ~5s, back off to ~15s), 'slow' (every 30s), " +
           "or a free-form instruction like 'poll every 5 seconds'. " +
-          "If omitted, a moderate cadence with backoff is used.",
+          "If omitted, each status call waits up to 45 seconds for a change (waitSeconds 45).",
         required: false,
       },
     ],

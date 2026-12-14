@@ -17,7 +17,7 @@ import {
   PROMPT_HANDLING_POLICY,
   SCHEDULE_UPDATE_REPLACES_WARNING,
 } from "./policies.js";
-import { AGENT_BUILD_MAX_WAIT_LABEL } from "./constants.js";
+import { BUILD_HOLD_DEFAULT_S } from "./constants.js";
 
 const made: string[] = [];
 
@@ -170,17 +170,20 @@ describe("the workflow skills under SKILLS_ROOT", () => {
     }
   });
 
-  it("build-agent-from-prompt contains the prompt-handling policy, the wait label and the status branches verbatim", () => {
+  it("build-agent-from-prompt contains the prompt-handling policy, the 45 s return and the status branches verbatim", () => {
     const body = skills.bodies.get("build-agent-from-prompt")!;
     expect(body).toContain(`**GUARDRAIL:** ${PROMPT_HANDLING_POLICY}`);
-    expect(body).toContain(`up to ~${AGENT_BUILD_MAX_WAIT_LABEL}`);
+    expect(body).toContain(`returns within about ${BUILD_HOLD_DEFAULT_S} seconds`);
     expect(body).toContain(AGENT_BUILD_STATUS_BRANCHES);
   });
 
-  it("build-agent-from-prompt never tells the model to poll: start_agent_build waits server-side", () => {
+  it("build-agent-from-prompt follows the build in 45 s status calls, one status line each, and says a cut-off call does not end it", () => {
     const body = skills.bodies.get("build-agent-from-prompt")!;
-    expect(body).not.toMatch(/poll get_agent_build_status/i);
-    expect(body).not.toMatch(/cadence/i);
+    expect(body).toContain("tell the user the stage in one line");
+    expect(body).toContain(`waitSeconds ${BUILD_HOLD_DEFAULT_S}`);
+    expect(body).toContain("until done is true");
+    expect(body).toContain("keeps running even if a call is cut off");
+    expect(body).not.toMatch(/5 minutes|times out|cadence/i);
     expect(body).not.toContain("status=\"processing\"");
   });
 
@@ -206,7 +209,8 @@ describe("the workflow skills under SKILLS_ROOT", () => {
     expect(processing).toBeDefined();
     expect(processing).toContain("call get_agent_build_status again");
     expect(processing).toContain("at the cadence the user asked for if they gave one");
-    expect(processing).toContain("moderate cadence with backoff, never more than ~30s between calls");
+    expect(processing).toContain(`otherwise with waitSeconds ${BUILD_HOLD_DEFAULT_S}; repeat until done is true`);
+    expect(processing).not.toContain("~30s");
   });
 
   it("debug-agent and compare-runs treat possibleCauses as hints", () => {
