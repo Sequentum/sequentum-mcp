@@ -3,7 +3,7 @@
  * spaces by name, create a space, and run all agents in a space.
  */
 import { ApiRequestError } from "../../api/types.js";
-import type { CallToolResult, ToolHandler } from "./types.js";
+import type { ToolHandler } from "./types.js";
 import { structuredResult, withStructured } from "./types.js";
 import { validateJsonString, validateNumber, validateString } from "../../utils/validation.js";
 
@@ -68,8 +68,7 @@ const create_space: ToolHandler = async (args, { apiClient }) => {
     // needs, so it is passed through; drop this once 403 reasons pass through for all tools.
     const reason = forbiddenReason(error);
     if (reason === null) throw error;
-    const result: CallToolResult = { content: [{ type: "text", text: `Access Denied: ${reason}` }], isError: true };
-    return result;
+    return { content: [{ type: "text", text: `Access Denied: ${reason}` }], isError: true };
   }
 };
 

@@ -43,8 +43,7 @@ export function registerWriteRoutes(app: Express, state: FakeState): void {
   // ApiSpaceController.CreateSpace: admins only, then the duplicate rule, then 201 with the space.
   // The other name rules are the Control Center's and not reproduced here.
   app.post("/api/v1/spaces", (req, res) => {
-    const token = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? "")?.[1]?.trim() ?? "";
-    if (state.nonAdmins.has(token)) {
+    if (state.nonAdmins.has(res.locals.token as string)) {
       res.status(403).json({
         statusCode: 403,
         statusDescription: "Forbidden",

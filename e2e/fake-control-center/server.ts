@@ -100,6 +100,8 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
       res.status(401).set("WWW-Authenticate", challenge).end();
       return;
     }
+    // The routes that answer per caller (POST /api/v1/spaces) read the token from here.
+    res.locals.token = token;
     next();
   });
 

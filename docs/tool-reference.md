@@ -1152,7 +1152,8 @@ The new space with `id`, `name`, `organizationId`, `created` and, where availabl
 | Condition | What happens |
 |-----------|-------------|
 | Caller is not an organization administrator | `Access Denied: Only organization administrators can create spaces` |
-| Name missing, shorter than 3 or longer than 50 characters, reserved, or already used | The Control Center's message naming the rule, for example `A space named 'Sales' already exists.` |
+| `name` missing | A tool error saying `name` is required, before the Control Center is called |
+| Name empty, shorter than 3 or longer than 50 characters, reserved, or already used | The Control Center's message naming the rule, for example one starting `API Error (400): A space named 'Sales' already exists.` |
 
 #### Example Prompts
 

@@ -55,6 +55,20 @@ describe("create_space", () => {
     ).rejects.toBe(error);
   });
 
+  it.each(["", "   "])("rethrows a 403 whose message is blank (%j)", async (message) => {
+    const error = forbidden(message);
+    await expect(
+      create_space({ name: "Market prices" }, depsWith(vi.fn().mockRejectedValue(error)))
+    ).rejects.toBe(error);
+  });
+
+  it("rethrows a 403 whose message is only its own status text", async () => {
+    const error = new ApiRequestError(403, "Request Denied", "Request Denied", "/api/v1/spaces");
+    await expect(
+      create_space({ name: "Market prices" }, depsWith(vi.fn().mockRejectedValue(error)))
+    ).rejects.toBe(error);
+  });
+
   it("rethrows a 403 whose body is an HTML page, not a Control Center message", async () => {
     const error = forbidden("<html><head><title>403 Forbidden</title></head><body>Request blocked</body></html>");
     await expect(
