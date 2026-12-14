@@ -83,6 +83,6 @@ describe("tool lists", () => {
     const all = [...READ_TOOLS, ...WRITE_TOOLS].sort();
     expect(all).toEqual(Object.keys(outputSchemas).sort());
     expect(READ_TOOLS).toHaveLength(30);
-    expect(WRITE_TOOLS).toHaveLength(6);
+    expect(WRITE_TOOLS).toHaveLength(7);
   });
 });

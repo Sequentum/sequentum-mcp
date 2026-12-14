@@ -2,7 +2,7 @@
  * The fake Control Center's mutable state. `reset()` rebuilds everything from the fixtures,
  * and each test file calls it first, so no file sees another file's writes.
  */
-import { AGENTS, RUNS, SCHEDULES } from "./fixtures.js";
+import { AGENTS, RUNS, SCHEDULES, SPACES } from "./fixtures.js";
 
 /** A Control Center JSON object as the wire carries it. */
 export type Row = Record<string, unknown>;
@@ -22,6 +22,9 @@ export class FakeState {
   agents: Row[] = [];
   runs: Row[] = [];
   schedules: Row[] = [];
+  spaces: Row[] = [];
+  /** Tokens answered as a user who is not an organization administrator. */
+  nonAdmins = new Set<string>();
 
   constructor() {
     this.reset();
@@ -33,5 +36,7 @@ export class FakeState {
     this.agents = structuredClone(AGENTS);
     this.runs = structuredClone(RUNS);
     this.schedules = structuredClone(SCHEDULES);
+    this.spaces = structuredClone(SPACES);
+    this.nonAdmins = new Set();
   }
 }
