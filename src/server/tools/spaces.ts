@@ -1,7 +1,8 @@
 /**
  * Space tool handlers: list/inspect spaces, list agents in a space, search
- * spaces by name, and run all agents in a space.
+ * spaces by name, create a space, and run all agents in a space.
  */
+import { ApiRequestError } from "../../api/types.js";
 import type { ToolHandler } from "./types.js";
 import { structuredResult, withStructured } from "./types.js";
 import { validateJsonString, validateNumber, validateString } from "../../utils/validation.js";
@@ -43,6 +44,34 @@ const search_space_by_name: ToolHandler = async (args, { apiClient }) => {
   return structuredResult(space);
 };
 
+/**
+ * The Control Center's own reason for a 403 that is not a missing scope, or null when the
+ * body carried none: the message is then only the status text, the client's default, or a
+ * proxy's HTML error page.
+ */
+function forbiddenReason(error: unknown): string | null {
+  if (!(error instanceof ApiRequestError) || !error.isForbidden || error.isInsufficientScope) return null;
+  const message = error.message.trim();
+  if (!message || message === "Forbidden" || message === error.statusText || message.startsWith("API Error 403") || message.startsWith("<")) {
+    return null;
+  }
+  return message;
+}
+
+const create_space: ToolHandler = async (args, { apiClient }) => {
+  const name = validateString(args, "name")!;
+  try {
+    return structuredResult(await apiClient.createSpace(name));
+  } catch (error) {
+    // formatToolError replaces every non-scope 403 with a generic line, for every tool. Here
+    // the reason ("Only organization administrators can create spaces") is what the caller
+    // needs, so it is passed through; drop this once 403 reasons pass through for all tools.
+    const reason = forbiddenReason(error);
+    if (reason === null) throw error;
+    return { content: [{ type: "text", text: `Access Denied: ${reason}` }], isError: true };
+  }
+};
+
 const run_space_agents: ToolHandler = async (args, { apiClient }) => {
   const params = args;
   const spaceId = validateNumber(params, "spaceId", { min: 1, integer: true })!;
@@ -60,5 +89,6 @@ export const spaceToolHandlers: Record<string, ToolHandler> = {
   get_space_agents,
   get_space_agent_count,
   search_space_by_name,
+  create_space,
   run_space_agents,
 };
