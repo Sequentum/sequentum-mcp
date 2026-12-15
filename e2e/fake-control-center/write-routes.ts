@@ -66,21 +66,21 @@ export function registerWriteRoutes(app: Express, state: FakeState): void {
     res.status(201).json(created);
   });
 
-  // ApiSpaceController.RenameSpace: admins only, then the space must exist, then the duplicate
+  // ApiSpaceController.RenameSpace: the space must exist, then admins only, then the duplicate
   // rule (other spaces only), then 200 with the space. The other name rules and the system-space
   // check are the Control Center's and not reproduced here.
   app.put("/api/v1/spaces/:spaceId/name", (req, res) => {
+    const target = state.spaces.find((s) => s.id === Number(req.params.spaceId));
+    if (!target) {
+      res.status(404).json({ message: "space not found" });
+      return;
+    }
     if (state.nonAdmins.has(res.locals.token as string)) {
       res.status(403).json({
         statusCode: 403,
         statusDescription: "Forbidden",
         message: "Only organization administrators can rename spaces",
       });
-      return;
-    }
-    const target = state.spaces.find((s) => s.id === Number(req.params.spaceId));
-    if (!target) {
-      res.status(404).json({ message: "space not found" });
       return;
     }
     const name = String((req.body as { Name?: unknown } | undefined)?.Name ?? "");
