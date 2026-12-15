@@ -1,5 +1,9 @@
 # pnpm runs no dependency install scripts unless they are listed here.
 # true: the package downloads or checks a native binary the build, tests or lint need.
+# false: the script is not needed here; listed so pnpm stops reporting it as ignored.
 allowBuilds:
   esbuild: true
   unrs-resolver: true
+  # Its postinstall installs the Inspector's own clients in a source checkout and
+  # exits early when installed as a dependency, as it is here.
+  "@modelcontextprotocol/inspector": false

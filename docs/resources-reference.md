@@ -2,7 +2,7 @@
 
 The Sequentum MCP Server exposes 18 resources -- read-only, URI-addressable data that AI clients can browse and pull into context without calling a tool. Resources provide a "discovery" layer for browsing your Sequentum account data alongside the server's [tools](./tool-reference.md).
 
-> **How resources work:** Resources are accessed by URI. Static resources return data with default parameters (e.g., first page of agents, current month's spending). Resource templates accept parameters in the URI (e.g., `sequentum://agents/123`) to retrieve specific items. All resources return `application/json`.
+> **How resources work:** Resources are accessed by URI. Static resources return data with default parameters (e.g., first page of agents, current month's spending). Resource templates accept parameters in the URI (e.g., `sequentum://agents/123`) to retrieve specific items. All resources return `application/json`, except the [skill files](#skills), which are `text/markdown`.
 
 ## Quick Reference
 
@@ -10,7 +10,7 @@ The Sequentum MCP Server exposes 18 resources -- read-only, URI-addressable data
 |----------|-----|-------------|
 | **Static Resources** | | |
 | [Agent List](#agent-list) | `sequentum://agents` | First page of all agents (up to 50) |
-| [Spaces](#spaces) | `sequentum://spaces` | All accessible spaces |
+| [Spaces](#spaces) | `sequentum://spaces` | All accessible spaces (folders of agents) |
 | [Credits Balance](#credits-balance) | `sequentum://billing/balance` | Current credits balance |
 | [Monthly Spending](#monthly-spending) | `sequentum://billing/spending` | Spending summary for current month |
 | [Agent Costs](#agent-costs-current-month) | `sequentum://billing/agents-usage` | Top agents by cost for current month |
@@ -55,7 +55,7 @@ Overview of all web scraping agents (first page, up to 50 agents). Shows `id`, `
 | **URI** | `sequentum://spaces` |
 | **MIME Type** | `application/json` |
 
-List of all accessible spaces (folders for organizing agents). Shows `id`, `name`, and `description` for each space.
+List of all accessible spaces (folders of agents). Shows `id`, `name`, and `description` for each space.
 
 > **See also:** [`list_spaces`](./tool-reference.md#list_spaces) tool for the equivalent tool-based access.
 
@@ -272,7 +272,7 @@ Diagnostics for the most recent failed run of an agent. Shows error message, pos
 | **URI Template** | `sequentum://spaces/{spaceId}` |
 | **MIME Type** | `application/json` |
 
-Details of a specific space including name, description, organizationId, and created/updated dates.
+Details of a specific space (a folder of agents) including name, description, organizationId, and created/updated dates.
 
 **Example:** `sequentum://spaces/42`
 
@@ -287,11 +287,26 @@ Details of a specific space including name, description, organizationId, and cre
 | **URI Template** | `sequentum://spaces/{spaceId}/agents` |
 | **MIME Type** | `application/json` |
 
-List of agents belonging to a specific space. Shows id, name, status, configType, and lastActivity for each agent.
+List of agents belonging to a specific space (a folder of agents). Shows id, name, status, configType, and lastActivity for each agent.
 
 **Example:** `sequentum://spaces/42/agents`
 
 > **See also:** [`get_space_agents`](./tool-reference.md#get_space_agents) tool for the equivalent tool-based access.
+
+---
+
+## Skills
+
+The server also serves 16 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a `SKILL.md` file of instructions that a client can load when a task calls for it. Skill files are listed in `resources/list` as `skill://<name>/SKILL.md`, and `resources/templates/list` includes the template `skill://{+path}`. Any client can read them with `resources/read`; no OAuth scope is required, because a skill is static text and carries no account data.
+
+| Kind | Skills |
+|------|--------|
+| Workflow (11) | One per [prompt](./prompts-reference.md), with the same name: `debug-agent`, `compare-runs`, `agent-health-check`, `daily-operations-report`, `space-overview`, `run-and-monitor`, `schedule-agent`, `spending-report`, `cost-analysis`, `build-agent-from-prompt`, `inspect-agent-draft` |
+| Reference (5) | Skill-only background knowledge with no prompt: `credit-usage`, `run-inputs`, `run-outcomes`, `run-troubleshooting`, `schedule-editing` |
+
+**Example:** `skill://run-outcomes/SKILL.md`
+
+The skills are not counted in the 18 resources above. See the [README](../README.md#available-skills) for what each skill covers.
 
 ---
 

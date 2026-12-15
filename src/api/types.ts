@@ -751,7 +751,7 @@ export type AgentBuilderSessionStatus =
 export interface ExternalStartAgentBuildRequest {
   /** Natural language prompt (10–5000 chars, trimmed). */
   prompt: string;
-  /** Optional space ID. Uses the default space if omitted. */
+  /** Optional space ID. Omitted: the agent is saved to the caller's Personal agents. */
   spaceId?: number;
 }
 
@@ -778,6 +778,10 @@ export interface ExternalSessionStatusResponse {
   agentName?: string;
   /** Error message when status is "error". */
   error?: string;
+  /** Model time the build has used so far, in seconds. */
+  agentElapsedSeconds?: number | null;
+  /** Browser I/O time the build has used so far, in seconds; with agentElapsedSeconds, about its wall clock. */
+  browserIoSeconds?: number | null;
   /** True when the build stopped early but delivered a working Agent; `summary` says what is missing. */
   partial?: boolean;
   /** What the Agent collects, what is missing and why the build stopped. Present only when `partial` is true. */
@@ -792,6 +796,26 @@ export interface ExternalSessionStatusResponse {
   /** The rows the build's last fresh run returned and the page they came from. Absent before the build has run the Agent. */
   sample?: AgentBuildSample;
 }
+
+/** Response from POST /agent-builder/tasks. */
+export interface ExternalStartAgentBuildTaskResponse {
+  /** Task ID to use for polling and cancelling. */
+  taskId: string;
+  status: "processing";
+  /** When the task was created, as an ISO-8601 string. Treated as optional: start_agent_build falls back to now. */
+  createdAt?: string;
+  /** Seconds the client should wait between polls. */
+  pollIntervalSeconds: number;
+  /** Seconds the finished task's result stays available. */
+  resultRetentionSeconds: number;
+}
+
+/** Response from GET /agent-builder/tasks/{taskId}: the session status plus the task's timestamps (ISO-8601 strings). */
+export type ExternalAgentBuildTaskResponse = ExternalSessionStatusResponse & {
+  createdAt: string;
+  finishedAt?: string | null;
+  expiresAt?: string | null;
+};
 
 /** The `sample` of a build: the last fresh run's rows, the page they came from, and its screenshot reference. */
 export interface AgentBuildSample {
@@ -808,6 +832,12 @@ export interface AgentBuildSample {
   hasScreenshot?: boolean;
   /** Control Center API path (GET) that answers the screenshot as base64 with its content type. */
   screenshotPath?: string | null;
+}
+
+/** GET /agent-builder/{sessionId}/screenshot: the sample page's screenshot. */
+export interface AgentBuildScreenshot {
+  contentType: string;
+  imageBase64: string;
 }
 
 /** The `report` of a finished build: Plan lines graded met, partial or unmet, plus open questions. */

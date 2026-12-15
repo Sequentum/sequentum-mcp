@@ -9,6 +9,7 @@ import {
   createMcpHandler,
   readRequestBody,
   BAGGAGE_META_KEY,
+  CLIENT_CAPABILITIES_META_KEY,
   DEFAULT_MAX_REQUEST_BODY_SIZE,
   TRACEPARENT_META_KEY,
   TRACESTATE_META_KEY,
@@ -18,11 +19,12 @@ import {
 } from "@modelcontextprotocol/server";
 import { SequentumApiClient } from "../api/api-client.js";
 import { createMcpServer } from "./handlers.js";
+import type { WorkflowSkills } from "./skills.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { currentUpstreamAuth, isHoldable, mayAnswerUnauthorized } from "../api/upstream-auth.js";
 import { buildAuthChallenge } from "../utils/oauth-metadata.js";
 import { holdUntilFirstFrame } from "./response-hold.js";
-import { UPSTREAM_AUTH_HOLD_MS } from "./constants.js";
+import { MCP_TASKS_ENABLED, UPSTREAM_AUTH_HOLD_MS } from "./constants.js";
 
 /** Extract a Bearer token from a Web-standard Request, or null. */
 function bearerFrom(request: Request | undefined): string | null {
@@ -86,6 +88,40 @@ export function traceContextFromMeta(body: unknown): TraceContext {
   return out;
 }
 
+/** At most this many declared extension ids reach the era log line. */
+const MAX_LOGGED_EXTENSIONS = 10;
+
+/**
+ * Ids of 1 to 200 of these characters (every real extension id) are logged bare; any other
+ * id, including a longer one made of the same characters, is logged through {@link loggable}.
+ */
+const PLAIN_EXTENSION_ID = /^[A-Za-z0-9._\/-]{1,200}$/;
+
+/**
+ * The extension ids a 2026-07-28 client declares in
+ * `params._meta["io.modelcontextprotocol/clientCapabilities"].extensions` (an object keyed by
+ * id), in declaration order, for the era log line. At most {@link MAX_LOGGED_EXTENSIONS};
+ * anything that is not such an object yields `[]`. The ids are raw and attacker-controlled:
+ * {@link extensionField} formats each one for the line. Only ids are returned, never values.
+ */
+export function declaredExtensions(body: unknown): string[] {
+  const isObject = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  if (!isObject(body) || !isObject(body.params) || !isObject(body.params._meta)) return [];
+  const capabilities = body.params._meta[CLIENT_CAPABILITIES_META_KEY];
+  if (!isObject(capabilities) || !isObject(capabilities.extensions)) return [];
+  return Object.keys(capabilities.extensions).slice(0, MAX_LOGGED_EXTENSIONS);
+}
+
+/**
+ * One ` ext=<id>` field. A plain id stays bare so `ext=io.modelcontextprotocol/tasks` is
+ * greppable; any other id goes through {@link loggable}, so its opening quote sits right after
+ * `ext=` and a space, `=` or `,` inside it cannot forge a field.
+ */
+function extensionField(id: string): string {
+  return ` ext=${PLAIN_EXTENSION_ID.test(id) ? id : loggable(id)}`;
+}
+
 /**
  * Per key: the `_meta` value if the client sent one, else the HTTP header of the same
  * name. SEP-414 makes `_meta` the spec carrier; headers stay supported for clients that
@@ -101,26 +137,29 @@ export function resolveTraceContext(meta: TraceContext, headers: Headers | undef
 }
 
 /**
- * Carries the resolved trace context from the fetch wrapper (which can see the body) to
+ * Carries the resolved trace context and the declared extension ids from the fetch wrapper
+ * (which can see the body) to
  * the server factory (which cannot: `McpRequestContext` exposes only era, authInfo and
  * the raw Request, and the SDK has already consumed the body by then). Async-local rather
  * than a WeakMap keyed by Request because the SDK may clone the request during legacy
  * classification, so object identity is not reliable across that boundary.
  */
-const traceContextStore = new AsyncLocalStorage<TraceContext>();
+const requestContextStore = new AsyncLocalStorage<{ trace: TraceContext; extensions: string[] }>();
 
 /**
  * Log one compact line per request to stderr: negotiated era, the requested
- * method/name, client identity, auth presence, and OTel trace context when
- * the caller sent it.
+ * method/name, client identity, auth presence, the declared extension ids, and
+ * OTel trace context when the caller sent it.
  *
  * Format (bracketed segments are omitted, not emitted empty, when the
  * source header is absent):
  *
- *   [MCP] era=<legacy|modern>[ method=<q>][ name=<q>] client=<q> auth=<present|absent>[ traceparent=<q>][ tracestate=<q>][ baggage=<q>]
+ *   [MCP] era=<legacy|modern>[ method=<q>][ name=<q>] client=<q> auth=<present|absent>[ ext=<id>]...[ traceparent=<q>][ tracestate=<q>][ baggage=<q>]
  *
  * `<q>` denotes a value run through {@link loggable} (JSON-quoted,
- * length-bounded); `era`/`auth` are bare enums. Keep the field order and
+ * length-bounded); `era`/`auth` are bare enums. `ext=` repeats once per id from
+ * {@link declaredExtensions}, up to 10 times, in declaration order; each `<id>` is bare
+ * when plain and `<q>` otherwise (see {@link extensionField}). Keep the field order and
  * quoting stable — this line is meant to be machine-parseable.
  *
  * Unconditional (not DEBUG-gated): the Connectors Directory dashboard never
@@ -131,10 +170,12 @@ const traceContextStore = new AsyncLocalStorage<TraceContext>();
  *
  * The factory sees headers only, not the parsed JSON-RPC body, so client
  * identity comes from user-agent rather than the envelope's clientInfo.
- * Trace context is the one exception: SEP-414 carries traceparent,
- * tracestate and baggage in params._meta, so createSequentumMcpHandler's
- * fetch wrapper parses the body once, resolves _meta-over-header per key,
- * and hands the result here through an AsyncLocalStorage. Richer client
+ * Trace context and the declared extension ids are the two exceptions:
+ * SEP-414 carries traceparent, tracestate and baggage in params._meta, and a
+ * 2026-07-28 client declares its extensions there too, so
+ * createSequentumMcpHandler's fetch wrapper parses the body once, resolves
+ * _meta-over-header per trace key, reads the extension ids (never their
+ * values), and hands both here through an AsyncLocalStorage. Richer client
  * identity (io.modelcontextprotocol/clientInfo) is reachable inside tool
  * handlers via ctx.mcpReq.envelope, but not here.
  *
@@ -154,11 +195,11 @@ const traceContextStore = new AsyncLocalStorage<TraceContext>();
  * EITHER era — for those this fix contributes zero visibility beyond
  * era=/client=/auth=.
  *
- * Never log the Authorization header, a bearer token, or any request body —
- * only whether auth was present. http-server.ts's own debug logging redacts
+ * Never log the Authorization header, a bearer token, or any other request
+ * body content than the two exceptions above — only whether auth was present. http-server.ts's own debug logging redacts
  * the same headers for the same reason.
  */
-function logEraLine(ctx: McpRequestContext, trace: TraceContext): void {
+function logEraLine(ctx: McpRequestContext, trace: TraceContext, extensions: string[]): void {
   const headers = ctx.requestInfo?.headers;
   const method = headers?.get("Mcp-Method");
   const name = headers?.get("Mcp-Name");
@@ -170,6 +211,7 @@ function logEraLine(ctx: McpRequestContext, trace: TraceContext): void {
       (name ? ` name=${loggable(name)}` : "") +
       ` client=${loggable(agent)}` +
       ` auth=${hasAuth ? "present" : "absent"}` +
+      extensions.map(extensionField).join("") +
       (trace.traceparent ? ` traceparent=${loggable(trace.traceparent)}` : "") +
       (trace.tracestate ? ` tracestate=${loggable(trace.tracestate)}` : "") +
       (trace.baggage ? ` baggage=${loggable(trace.baggage)}` : "")
@@ -179,8 +221,10 @@ function logEraLine(ctx: McpRequestContext, trace: TraceContext): void {
 /**
  * Build the stateless MCP HTTP handler.
  *
- * The factory runs once per HTTP request, so nothing — not the McpServer, not
- * the API client, not the caller's token — survives between requests. The token
+ * The factory runs once per HTTP request, so nothing caller-specific — not the
+ * McpServer, not the API client, not the caller's token — survives between
+ * requests. The one shared object is the skill catalog in `skills`: static,
+ * public text loaded at startup and attached to every per-request server. The token
  * is read from the request's Authorization header: the SDK deliberately does not
  * populate `ctx.authInfo` from headers (it is strictly pass-through for
  * callers that have already validated a token), so `ctx.requestInfo` is the
@@ -189,13 +233,32 @@ function logEraLine(ctx: McpRequestContext, trace: TraceContext): void {
  * The returned handler wraps the SDK's fetch to parse the body once (see the wrapper
  * below) and the factory emits one observability line per request before doing
  * anything else — see {@link logEraLine}.
+ *
+ * @param apiBaseUrl - Base URL of the Sequentum API
+ * @param version - The server version string from package.json
+ * @param skills - The skills from loadWorkflowSkills, shared by every request
+ * @param options - Passed through to createMcpServer (`tasksEnabled` defaults to MCP_TASKS_ENABLED; `controlCenterUrl` is the public origin build results link to)
  */
-export function createSequentumMcpHandler(apiBaseUrl: string, version: string): McpHttpHandler {
+export function createSequentumMcpHandler(
+  apiBaseUrl: string,
+  version: string,
+  skills: WorkflowSkills,
+  options: { tasksEnabled?: boolean; controlCenterUrl?: string } = {}
+): McpHttpHandler {
+  // installTaskSupport runs inside the per-request factory, so a missing SDK internal would
+  // otherwise fail every /mcp request. Build one throwaway server now so it fails at startup.
+  if (options.tasksEnabled ?? MCP_TASKS_ENABLED) {
+    createMcpServer(new SequentumApiClient(apiBaseUrl), version, skills, options);
+  }
+
   const inner = createMcpHandler((ctx) => {
     // Set by the fetch wrapper below. The header-only fallback covers any path that
     // reaches the factory without passing through it (none today; defensive).
-    const trace = traceContextStore.getStore() ?? resolveTraceContext({}, ctx.requestInfo?.headers);
-    logEraLine(ctx, trace);
+    const { trace, extensions } = requestContextStore.getStore() ?? {
+      trace: resolveTraceContext({}, ctx.requestInfo?.headers),
+      extensions: [],
+    };
+    logEraLine(ctx, trace, extensions);
 
     // One API client per request — this is what makes the server stateless.
     const apiClient = new SequentumApiClient(apiBaseUrl);
@@ -203,24 +266,24 @@ export function createSequentumMcpHandler(apiBaseUrl: string, version: string): 
     if (token) {
       apiClient.setAccessToken(token);
     }
-    return createMcpServer(apiClient, version);
+    return createMcpServer(apiClient, version, skills, options);
   });
 
   /**
-   * Parse a POST body once so the trace context can be read from params._meta, then
-   * hand the parsed value to the SDK via `parsedBody` so it does not read the stream
-   * again. The clone leaves the original stream intact for the SDK's own error path:
+   * Parse a POST body once so the trace context and the declared extension ids can be read
+   * from params._meta, then hand the parsed value to the SDK via `parsedBody` so it does
+   * not read the stream again. The clone leaves the original stream intact for the SDK's own error path:
    * when the body is not JSON we pass no `parsedBody`, the SDK reads the original and
    * returns its usual 400 / -32700, unchanged from before this wrapper existed.
    *
    * The clone is read with the SDK's own bounded reader. The SDK enforces its body cap
    * only when it reads the body itself, so a supplied `parsedBody` would skip it. An
-   * oversized body gets no `parsedBody` and no trace context, and the SDK answers it
-   * with its own 413. The clone stops reading just past the cap, so the original
+   * oversized body gets no `parsedBody`, no trace context and no extension ids, and the
+   * SDK answers it with its own 413. The clone stops reading just past the cap, so the original
    * stream buffers at most that much. Behind Express, `toNodeHandler` already refuses
    * an oversized body before this runs; this keeps the cap for any other caller.
    *
-   * For a user token, the response is then held until its first event (see
+   * For a user or agent token, the response is then held until its first event (see
    * {@link holdUntilFirstFrame}): if the Control Center revoked the token while the
    * request ran, the client gets an HTTP 401 with our challenge instead, so it
    * re-authorizes by itself. Once anything has been sent the response stands.
@@ -238,7 +301,10 @@ export function createSequentumMcpHandler(apiBaseUrl: string, version: string): 
     const trace = resolveTraceContext(traceContextFromMeta(parsedBody), request.headers);
     const forwarded: McpHandlerRequestOptions | undefined =
       parsedBody === undefined ? options : { ...options, parsedBody };
-    const response = await traceContextStore.run(trace, () => inner.fetch(request, forwarded));
+    const extensions = declaredExtensions(parsedBody);
+    const response = await requestContextStore.run({ trace, extensions }, () =>
+      inner.fetch(request, forwarded)
+    );
 
     const ctx = currentUpstreamAuth();
     if (!isHoldable(ctx)) return response;

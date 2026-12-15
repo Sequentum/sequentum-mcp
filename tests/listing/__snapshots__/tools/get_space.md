@@ -16,7 +16,7 @@ Title: Get Space
 
 ## Description
 
-Get details of a specific space, including its settings. Answers: 'Tell me about space X', 'Show space details'. Returns: Space details with id, name, organizationId, created and, where available, scope and access.
+Get details of a specific space (a folder of agents), including its settings. Answers: 'Tell me about space X', 'Show space details', 'Tell me about the Production folder'. Returns: Space details with id, name, organizationId, created and, where available, scope and access.
 
 ## inputSchema
 

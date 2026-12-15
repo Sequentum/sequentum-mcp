@@ -1,0 +1,956 @@
+[
+  {
+    "name": "create_agent_schedule",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "name"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "cronExpression": {
+          "type": "string"
+        },
+        "inputParameters": {
+          "type": "string"
+        },
+        "isEnabled": {
+          "type": "boolean"
+        },
+        "isExclusive": {
+          "type": "boolean"
+        },
+        "isWaitOnFailure": {
+          "type": "boolean"
+        },
+        "logLevel": {
+          "type": "string",
+          "enum": [
+            "Fatal",
+            "Error",
+            "Warning",
+            "Info"
+          ]
+        },
+        "logMode": {
+          "type": "string",
+          "enum": [
+            "Text",
+            "TextAndHtml"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "parallelExport": {
+          "type": "string",
+          "enum": [
+            "Combined",
+            "Separated"
+          ]
+        },
+        "parallelMaxConcurrency": {
+          "type": "number"
+        },
+        "parallelism": {
+          "type": "number"
+        },
+        "runEveryCount": {
+          "type": "number"
+        },
+        "runEveryPeriod": {
+          "type": "number",
+          "enum": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "scheduleType": {
+          "type": "number",
+          "enum": [
+            1,
+            2,
+            3
+          ]
+        },
+        "startTime": {
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "delete_agent_schedule",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "scheduleId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "scheduleId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "delete_run",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "runId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "removeMethod": {
+          "type": "string",
+          "enum": [
+            "RemoveEntireRun",
+            "RemoveAllFiles",
+            "RemoveAllFilesAndAgentInput"
+          ]
+        },
+        "runId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "disable_agent_schedule",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "scheduleId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "scheduleId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "enable_agent_schedule",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "scheduleId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "scheduleId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agent",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agent_build_status",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "sessionId"
+      ],
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "waitSeconds": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agent_cost_breakdown",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "endDate": {
+          "type": "string"
+        },
+        "startDate": {
+          "type": "string"
+        },
+        "timeUnit": {
+          "type": "string"
+        },
+        "usageTypes": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agent_run_summary",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agent_runs",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "maxRecords": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agent_runs_cost",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "endDate": {
+          "type": "string"
+        },
+        "pageIndex": {
+          "type": "number"
+        },
+        "recordsPerPage": {
+          "type": "number"
+        },
+        "sortColumn": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "startDate": {
+          "type": "string"
+        },
+        "usageTypes": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agent_schedule",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "scheduleId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "scheduleId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agent_search_count",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "query"
+      ],
+      "properties": {
+        "includeArchived": {
+          "type": "boolean"
+        },
+        "query": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agent_versions",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_agents_usage",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "endDate": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pageIndex": {
+          "type": "number"
+        },
+        "recordsPerPage": {
+          "type": "number"
+        },
+        "sortColumn": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "startDate": {
+          "type": "string"
+        },
+        "usageTypes": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_credit_history",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "pageIndex": {
+          "type": "number"
+        },
+        "recordsPerPage": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_credits_balance",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_file_download_url",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "fileId",
+        "runId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "fileId": {
+          "type": "number"
+        },
+        "runId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_latest_failure",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_personal_agent_count",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_records_summary",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "endDate": {
+          "type": "string"
+        },
+        "startDate": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_run_diagnostics",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "runId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "runId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_run_files",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "runId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "runId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_run_status",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "runId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "runId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_runs_summary",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "endDate": {
+          "type": "string"
+        },
+        "includeDetails": {
+          "type": "boolean"
+        },
+        "startDate": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_scheduled_runs",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "endDate": {
+          "type": "string"
+        },
+        "startDate": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_space",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "spaceId"
+      ],
+      "properties": {
+        "spaceId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_space_agent_count",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "spaceId"
+      ],
+      "properties": {
+        "spaceId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_space_agents",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "spaceId"
+      ],
+      "properties": {
+        "spaceId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_spending_summary",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "endDate": {
+          "type": "string"
+        },
+        "startDate": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "kill_agent",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "runId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "runId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "list_agent_schedules",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "list_agents",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "configType": {
+          "type": "string",
+          "enum": [
+            "Agent",
+            "Command",
+            "Api",
+            "Shared"
+          ]
+        },
+        "pageIndex": {
+          "type": "number"
+        },
+        "recordsPerPage": {
+          "type": "number"
+        },
+        "search": {
+          "type": "string"
+        },
+        "sortColumn": {
+          "type": "string",
+          "enum": [
+            "name",
+            "lastActivity",
+            "created",
+            "updated",
+            "status",
+            "configType"
+          ]
+        },
+        "sortOrder": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "spaceId": {
+          "type": "number"
+        },
+        "status": {
+          "type": "number",
+          "enum": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "list_spaces",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {}
+    }
+  },
+  {
+    "name": "restore_agent_version",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "comments",
+        "versionNumber"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "comments": {
+          "type": "string"
+        },
+        "versionNumber": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "run_space_agents",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "spaceId"
+      ],
+      "properties": {
+        "inputParameters": {
+          "type": "string"
+        },
+        "spaceId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "search_agents",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "query"
+      ],
+      "properties": {
+        "maxRecords": {
+          "type": "number"
+        },
+        "query": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "search_space_by_name",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "start_agent",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "inputParameters": {
+          "type": "string"
+        },
+        "isRunSynchronously": {
+          "type": "boolean"
+        },
+        "parallelism": {
+          "type": "number"
+        },
+        "timeout": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "start_agent_build",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "prompt"
+      ],
+      "properties": {
+        "prompt": {
+          "type": "string"
+        },
+        "spaceId": {
+          "type": "number"
+        },
+        "waitForCompletion": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "stop_agent",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "runId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "runId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "stop_agent_build",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "sessionId"
+      ],
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "update_agent_schedule",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "name",
+        "scheduleId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "number"
+        },
+        "cronExpression": {
+          "type": "string"
+        },
+        "inputParameters": {
+          "type": "string"
+        },
+        "isEnabled": {
+          "type": "boolean"
+        },
+        "isExclusive": {
+          "type": "boolean"
+        },
+        "isWaitOnFailure": {
+          "type": "boolean"
+        },
+        "logLevel": {
+          "type": "string",
+          "enum": [
+            "Fatal",
+            "Error",
+            "Warning",
+            "Info"
+          ]
+        },
+        "logMode": {
+          "type": "string",
+          "enum": [
+            "Text",
+            "TextAndHtml"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "parallelExport": {
+          "type": "string",
+          "enum": [
+            "Combined",
+            "Separated"
+          ]
+        },
+        "parallelMaxConcurrency": {
+          "type": "number"
+        },
+        "parallelism": {
+          "type": "number"
+        },
+        "runEveryCount": {
+          "type": "number"
+        },
+        "runEveryPeriod": {
+          "type": "number",
+          "enum": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "scheduleId": {
+          "type": "number"
+        },
+        "scheduleType": {
+          "type": "number",
+          "enum": [
+            1,
+            2,
+            3
+          ]
+        },
+        "startTime": {
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string"
+        }
+      }
+    }
+  }
+]

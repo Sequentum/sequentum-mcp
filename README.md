@@ -4,7 +4,7 @@
 
 The [Sequentum MCP Server](https://mcp.sequentum.com) connects your AI coding assistant to Sequentum using the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction), giving your AI tools the ability to create web scraping agents, run management, scheduling, analytics, and more. Sequentum hosts and manages a remote MCP server with OAuth authentication, so there's nothing to install.
 
-## [Tool Reference](./docs/tool-reference.md) | [Prompts Reference](./docs/prompts-reference.md) | [Resources Reference](./docs/resources-reference.md) | [Troubleshooting](./docs/troubleshooting.md) | [Changelog](./CHANGELOG.md)
+## [Tool Reference](./docs/tool-reference.md) | [Prompts Reference](./docs/prompts-reference.md) | [Resources Reference](./docs/resources-reference.md) | [Skills](#available-skills) | [Troubleshooting](./docs/troubleshooting.md) | [Changelog](./CHANGELOG.md)
 
 ## Key Features
 
@@ -250,6 +250,42 @@ The server includes 11 reusable prompt templates that guide the AI through commo
 
 <!-- END AUTO GENERATED PROMPTS -->
 
+## Available Skills
+
+The server also serves 16 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a short instruction file that tells the AI how to do a task well. Claude and Claude Code load a skill automatically when it is relevant to what you ask. Other clients keep using the 11 prompts above, and can read any skill through `resources/list` and `resources/read` on `skill://<name>/SKILL.md`; no scope is required. Must-follow rules stay in the tool descriptions and the server instructions, so a client that never loads a skill still gets them.
+
+| Skill | Kind | Purpose |
+|-------|------|---------|
+| `debug-agent` | Workflow | Find out why an agent is failing and recommend fixes |
+| `compare-runs` | Workflow | Compare an agent's last successful and last failed run |
+| `agent-health-check` | Workflow | Health overview: status, recent runs, schedules and version changes |
+| `daily-operations-report` | Workflow | Last 24 hours of runs, failures, records, credits and upcoming runs |
+| `space-overview` | Workflow | List a space's agents with status and recent activity |
+| `run-and-monitor` | Workflow | Start an agent and follow it to completion |
+| `schedule-agent` | Workflow | Review an agent's schedules and set up a new one |
+| `spending-report` | Workflow | Credit balance, monthly spending and recent transactions |
+| `cost-analysis` | Workflow | Find the most expensive agents and recommend savings |
+| `build-agent-from-prompt` | Workflow | Build a new agent from a plain-language description |
+| `inspect-agent-draft` | Workflow | Check an Agent Builder session and show the finished agent |
+| `credit-usage` | Reference | What each usage category charges for, and why runs are refused or stopped for credits |
+| `run-inputs` | Reference | Input parameters, secrets and run options when starting runs or schedules |
+| `run-outcomes` | Reference | What each run status, count and file type means |
+| `run-troubleshooting` | Reference | Decoding run messages, blocked sites and how far to trust diagnostics |
+| `schedule-editing` | Reference | Safely updating or auditing an existing schedule |
+
+See the [Resources Reference](./docs/resources-reference.md#skills) for the resource URIs.
+
+## MCP Tasks
+
+`start_agent_build` can return the build as an MCP Task (extension `io.modelcontextprotocol/tasks`, protocol 2026-07-28). A client that declares the extension on a `tools/call` of `start_agent_build` gets a task at once (status `working`, poll interval 5 seconds) instead of waiting for the build. It polls `tasks/get`, which returns the same status card the blocking call returns once the build finishes, and `tasks/cancel` stops the build. A client that drops the `tools/call` while the build starts does not stop it. The finished result stays retrievable for 1 hour after the build finished.
+
+- **Other clients are unchanged.** Clients that do not declare the extension and legacy (2025-era) clients keep the blocking call with its 5-minute wait, and calls with `waitForCompletion: false` still return the `sessionId` at once.
+- **Undeclared 2026-07-28 requests are refused.** A 2026-07-28 `tasks/get` or `tasks/cancel` that does not declare the extension gets `-32021` (missing required client capability).
+- **Nothing is stored on the server.** The task ID is the Agent Builder session ID, and the Control Center checks ownership on every call.
+- **Not offered:** `tasks/list`, `tasks/update` and task notifications.
+- **Off by default.** Set `MCP_TASKS_ENABLED=true` (the exact string `true`) to turn it on, and only against a Control Center that serves `/api/v1/agent-builder/tasks`. While it is on, a legacy `initialize` also lists the extension and legacy `tasks/get` and `tasks/cancel` requests are answered, but a legacy `tools/call` never creates a task.
+- **Check a deployment's setting** with `GET /health`, which reports `"tasks": true` or `false`. The startup log line also says `tasks=enabled` or `tasks=disabled`.
+
 ## Available Resources
 
 The server exposes 18 read-only resources (7 static + 11 templates) that AI clients can browse and pull into context. See the [Resources Reference](./docs/resources-reference.md) for detailed documentation.
@@ -297,7 +333,7 @@ exempt, as they are on the Control Center itself.
 |-------|----------|
 | OAuth login not opening | Ensure your client supports OAuth and Streamable HTTP. Try restarting the client. For Claude.ai and Claude Desktop, connect from the [connector directory](#claudeai-and-claude-desktop) rather than a config file. |
 | Connection refused | Verify the URL is `https://mcp.sequentum.com/mcp` and check your network connection. |
-| `API Error 401: Unauthorized` | Your sign-in was revoked or is invalid. Most clients now prompt you to sign in again automatically; if yours does not, disconnect and reconnect the Sequentum MCP server. This is expected after an MFA change on your account (MFA set up, reset or turned off, your organisation requiring MFA, or a remembered device revoked); complete the MFA prompt when you sign in again. |
+| `API Error 401: Unauthorized` | Your sign-in was revoked or is invalid. Most clients now prompt you to sign in again automatically; if yours does not, disconnect and reconnect the Sequentum MCP server. This is expected after an MFA change on your account (MFA set up, reset or turned off, your organisation requiring MFA, or a remembered device revoked); complete the MFA prompt when you sign in again. An auth.md agent gets the same 401 and should re-run its token exchange, or register again. |
 | Asked to re-authorize, or `Insufficient Scope: This action requires the "…" scope` | The connection was not granted a permission the tool needs. The server answers such a call with an HTTP 403 `insufficient_scope` challenge naming the scopes required, and clients that support step-up authorization ask you to approve them. Otherwise, or if you see the `Insufficient Scope` message, disconnect and reconnect the Sequentum MCP server and approve the requested permissions. If it recurs right after reconnecting, the client may have cached a stale scope list — check the connector's OAuth settings. |
 | `API Error 404: Not Found` | The agent, run, or file doesn't exist, or you don't have access to it. |
 | `API Error 429: Too Many Requests` | Rate limit exceeded. Wait a moment and try again. |
@@ -330,6 +366,7 @@ down. `MAX_SESSIONS` is no longer read.
 | `MCP_RATE_LIMIT_WINDOW_MS` | `60000` (1 minute) | Rate-limit window applied to the `/mcp` endpoint. |
 | `MCP_RATE_LIMIT_MAX` | `100` | Maximum `/mcp` requests per window, per process, per IP. See "Rate limiting across replicas" below before scaling horizontally. |
 | `TRUST_PROXY` | `1` | Passed to Express's `trust proxy` setting. Accepts `true`, `false`, a hop count (e.g. `1`), or a comma-separated CIDR/IP allowlist. The default trusts exactly one reverse proxy; see "TRUST_PROXY and rate-limit evasion" below before changing it, and never set it to `true` in production. |
+| `MCP_TASKS_ENABLED` | `false` | Set to `true` (the exact string) to let `start_agent_build` return the build as an MCP Task to 2026-07-28 clients that declare `io.modelcontextprotocol/tasks`, and to answer `tasks/get` and `tasks/cancel`. Enable it only against a Control Center that serves `/api/v1/agent-builder/tasks`. While it is on, a legacy `initialize` also lists the extension, but a legacy `tools/call` never creates a task. |
 | `REQUIRE_AUTH` | `true` | Set to `false` to bypass the OAuth Bearer-token requirement on `/mcp`. For local testing only: the connection succeeds, but tools still fail without a valid backend token. |
 
 ### Rate limiting across replicas

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { startHttpServer } from "./http-server.js";
 import glamaClaim from "./well-known/glama.json" with { type: "json" };
-import { MCP_RATE_LIMIT_MAX, RATE_LIMIT_ERROR_CODE } from "./constants.js";
+import { MCP_RATE_LIMIT_MAX, MCP_TASKS_ENABLED, RATE_LIMIT_ERROR_CODE } from "./constants.js";
 import { connect } from "node:net";
 import { SUPPORTED_SCOPES, buildAuthChallenge } from "../utils/oauth-metadata.js";
 import type { ResourceScopesSource } from "../utils/resource-scopes.js";
@@ -361,11 +361,11 @@ describe("POST /mcp authentication", () => {
   });
 });
 
-// When the Control Center rejects a user's token with its auth-middleware 401, the MCP
-// client must get an HTTP 401 with this server's challenge, so it re-authorizes by itself,
-// instead of a 200 tool result it cannot act on. Every other token type, and every other
-// upstream refusal, keeps the tool result it gets today.
-describe("upstream revocation of a user token", () => {
+// When the Control Center rejects a user's or an agent's token with its auth-middleware 401,
+// the MCP client must get an HTTP 401 with this server's challenge, so it re-authorizes by
+// itself, instead of a 200 tool result it cannot act on. Every other token type, and every
+// other upstream refusal, keeps the tool result it gets today.
+describe("upstream revocation of a user or agent token", () => {
   let server: HttpServer;
   let base: string;
   let upstream: HttpServer;
@@ -379,6 +379,8 @@ describe("upstream revocation of a user token", () => {
   const DESCRIPTION =
     "Multi-factor authentication is now required for this account. Sign in again to reconnect.";
   const CHALLENGE_B = `${CHALLENGE_A}, error="invalid_token", error_description="${DESCRIPTION}"`;
+  const AGENT_DESCRIPTION =
+    "Multi-factor authentication is now required for the user this agent acts for. Register again and have them approve it.";
 
   function segment(obj: unknown): string {
     return Buffer.from(JSON.stringify(obj), "utf8").toString("base64url");
@@ -400,7 +402,8 @@ describe("upstream revocation of a user token", () => {
       aud: base,
       token_type: tokenType,
       scope,
-      clientId: "c",
+      // Real agent tokens carry no clientId (see agentToken further down).
+      ...(tokenType === "agent" ? {} : { clientId: "c" }),
     });
   }
 
@@ -590,9 +593,9 @@ describe("upstream revocation of a user token", () => {
     expect(res.headers.get("x-frame-options")).toBe("DENY");
   });
 
-  it.each(["client_credentials", "agent"])("keeps the tool result for %s tokens", async (tokenType) => {
+  it("keeps the tool result for client_credentials tokens", async () => {
     upstreamReplies(401, { "www-authenticate": CHALLENGE_A }, "");
-    const res = await callLegacy(await userToken(tokenType));
+    const res = await callLegacy(await userToken("client_credentials"));
 
     expect(res.status).toBe(200);
     const result = toolText(await res.text());
@@ -600,9 +603,11 @@ describe("upstream revocation of a user token", () => {
     expect(result.text.startsWith("Authentication Failed:")).toBe(true);
   });
 
-  it("keeps the tool result for a 401 without the middleware challenge", async () => {
-    upstreamReplies(401, {}, JSON.stringify({ message: "Access denied to this session" }));
-    const res = await callLegacy(await userToken());
+  it("keeps the tool result for a token with no token_type", async () => {
+    upstreamReplies(401, { "www-authenticate": CHALLENGE_A }, "");
+    const res = await callLegacy(
+      await mint({ exp: Math.floor(Date.now() / 1000) + 3600, aud: base, scope: "agents:read", clientId: "c" })
+    );
 
     expect(res.status).toBe(200);
     const result = toolText(await res.text());
@@ -610,7 +615,44 @@ describe("upstream revocation of a user token", () => {
     expect(result.text.startsWith("Authentication Failed:")).toBe(true);
   });
 
-  it("keeps 403 unchanged", async () => {
+  it("answers 401 for a refused agent token (legacy era)", async () => {
+    upstreamReplies(401, { "www-authenticate": CHALLENGE_A }, "");
+    await expectChallenge(await callLegacy(await userToken("agent")));
+  });
+
+  it("answers 401 for a refused agent token (modern era)", async () => {
+    upstreamReplies(401, { "www-authenticate": CHALLENGE_A }, "");
+    await expectChallenge(await callModern(await userToken("agent")));
+  });
+
+  it("relays an agent token's MFA refusal", async () => {
+    upstreamReplies(
+      401,
+      { "www-authenticate": `${CHALLENGE_A}, error="invalid_token", error_description="${AGENT_DESCRIPTION}"` },
+      ""
+    );
+    const res = await callLegacy(await userToken("agent"));
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toContain(`error_description="${AGENT_DESCRIPTION}"`);
+    const body = (await res.json()) as { error: { data: { error_description: string } } };
+    expect(body.error.data.error_description).toBe(AGENT_DESCRIPTION);
+  });
+
+  it.each(["authorization_code", "agent"])(
+    "keeps the tool result for a 401 without the middleware challenge (%s)",
+    async (tokenType) => {
+      upstreamReplies(401, {}, JSON.stringify({ message: "Access denied to this session" }));
+      const res = await callLegacy(await userToken(tokenType));
+
+      expect(res.status).toBe(200);
+      const result = toolText(await res.text());
+      expect(result.isError).toBe(true);
+      expect(result.text.startsWith("Authentication Failed:")).toBe(true);
+    }
+  );
+
+  it.each(["authorization_code", "agent"])("keeps 403 unchanged (%s)", async (tokenType) => {
     upstreamReplies(
       403,
       {
@@ -619,12 +661,12 @@ describe("upstream revocation of a user token", () => {
       },
       ""
     );
-    const scoped = await callLegacy(await userToken());
+    const scoped = await callLegacy(await userToken(tokenType));
     expect(scoped.status).toBe(200);
     expect(toolText(await scoped.text()).text.startsWith("Insufficient Scope:")).toBe(true);
 
     upstreamReplies(403, {}, "");
-    const plain = await callLegacy(await userToken());
+    const plain = await callLegacy(await userToken(tokenType));
     expect(plain.status).toBe(200);
     expect(toolText(await plain.text()).text.startsWith("Access Denied:")).toBe(true);
   });
@@ -747,12 +789,21 @@ describe("upstream revocation of a user token", () => {
     upstreamReplies(401, { "www-authenticate": CHALLENGE_B }, "");
     expect((await callLegacy(await userToken())).status).toBe(401);
     expect(revokedLines()).toHaveLength(1);
-    expect(revokedLines()[0]).toMatch(/auth=rejected reason=upstream-revoked .*described=yes/);
+    expect(revokedLines()[0]).toMatch(
+      /auth=rejected reason=upstream-revoked .*described=yes token="authorization_code" client=/
+    );
 
     upstreamReplies(401, { "www-authenticate": CHALLENGE_A }, "");
     expect((await callLegacy(await userToken())).status).toBe(401);
     expect(revokedLines()).toHaveLength(2);
-    expect(revokedLines()[1]).toMatch(/auth=rejected reason=upstream-revoked .*described=no/);
+    expect(revokedLines()[1]).toMatch(
+      /auth=rejected reason=upstream-revoked .*described=no token="authorization_code" client=/
+    );
+
+    upstreamReplies(401, { "www-authenticate": CHALLENGE_A }, "");
+    expect((await callLegacy(await userToken("agent"))).status).toBe(401);
+    expect(revokedLines()).toHaveLength(3);
+    expect(revokedLines()[2]).toMatch(/reason=upstream-revoked .*described=no token="agent" client=/);
   });
 });
 
@@ -1523,6 +1574,45 @@ describe("hardening headers on every response (SE4-4540)", () => {
     });
     expect(res.status).toBe(401);
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("the MCP Tasks setting on /health and in the startup line", () => {
+  let server: HttpServer | undefined;
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = undefined;
+  });
+
+  async function start(options: { tasksEnabled?: boolean }): Promise<string> {
+    server = await startHttpServer("https://api.example.test", "https://issuer.example.test", "9.9.9", 0, "127.0.0.1", options);
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("expected a TCP address");
+    return `http://127.0.0.1:${addr.port}`;
+  }
+
+  it.each([true, false])("reports tasks: %s when the option says so", async (tasksEnabled) => {
+    const base = await start({ tasksEnabled });
+    const body = (await (await fetch(`${base}/health`)).json()) as Record<string, unknown>;
+    expect(body).toEqual({ status: "ok", version: "9.9.9", transport: "streamable-http", tasks: tasksEnabled });
+  });
+
+  it("follows MCP_TASKS_ENABLED when the option is left out", async () => {
+    const base = await start({});
+    const body = (await (await fetch(`${base}/health`)).json()) as Record<string, unknown>;
+    expect(body.tasks).toBe(MCP_TASKS_ENABLED);
+  });
+
+  it.each([
+    [true, "tasks=enabled"],
+    [false, "tasks=disabled"],
+  ])("names the setting in the startup line (tasksEnabled %s)", async (tasksEnabled, expected) => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await start({ tasksEnabled });
+    const startup = errors.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("Sequentum MCP Server running"));
+    expect(startup).toContain(expected);
   });
 });
 

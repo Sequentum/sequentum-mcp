@@ -30,7 +30,7 @@ export const resources: Resource[] = [
     uri: "sequentum://spaces",
     name: "Spaces",
     description:
-      "List of all accessible spaces (folders for organizing agents). " +
+      "List of all accessible spaces (folders of agents). " +
       "Shows id, name, and description for each space.",
     mimeType: "application/json",
   },
@@ -117,7 +117,7 @@ export const resourceTemplates: ResourceTemplateType[] = [
     uriTemplate: "sequentum://spaces/{spaceId}",
     name: "Space Detail",
     description:
-      "Details of a specific space including name, description, " +
+      "Details of a specific space (a folder of agents) including name, description, " +
       "organizationId, and created/updated dates.",
     mimeType: "application/json",
   },
@@ -125,7 +125,7 @@ export const resourceTemplates: ResourceTemplateType[] = [
     uriTemplate: "sequentum://spaces/{spaceId}/agents",
     name: "Space Agents",
     description:
-      "List of agents belonging to a specific space. Shows id, name, " +
+      "List of agents belonging to a specific space (a folder of agents). Shows id, name, " +
       "status, configType, and lastActivity for each agent.",
     mimeType: "application/json",
   },

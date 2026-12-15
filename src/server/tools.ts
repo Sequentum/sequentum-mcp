@@ -6,8 +6,14 @@
  */
 
 import type { Tool } from "@modelcontextprotocol/server";
-import { BUILD_RESULT_FIELDS, PRE_CALL_CHECK, PROMPT_HANDLING_POLICY } from "./policies.js";
-import { AGENT_BUILD_MAX_WAIT_LABEL } from "./constants.js";
+import {
+  BUILD_RESULT_FIELDS,
+  ENCRYPTED_INPUT_PARAMETER_NOTE,
+  PRE_CALL_CHECK,
+  PROMPT_HANDLING_POLICY,
+  SCHEDULE_UPDATE_REPLACES_WARNING,
+} from "./policies.js";
+import { BUILD_HOLD_DEFAULT_S, BUILD_HOLD_MAX_S } from "./constants.js";
 import { outputSchemaFor } from "./output-schemas/index.js";
 
 export const tools: Tool[] = [
@@ -32,7 +38,7 @@ export const tools: Tool[] = [
         },
         spaceId: {
           type: "number",
-          description: "Filter by space ID. Use list_spaces first to find space IDs.",
+          description: "Filter by space (a folder of agents): the space's ID. Use list_spaces first to find space IDs.",
         },
         search: {
           type: "string",
@@ -269,6 +275,7 @@ export const tools: Tool[] = [
       "Returns: In async mode: the run record (its id is the runId; status is a numeric run status code). In sync mode: Scraped data directly as JSON/text. " +
       "REQUIRED: Get agentId first using list_agents, search_agents, or get_agent_build_status (when building a new agent). " +
       "TIP: Use get_agent first to check what inputParameters the agent accepts before running. " +
+      ENCRYPTED_INPUT_PARAMETER_NOTE + " " +
       PRE_CALL_CHECK,
     inputSchema: {
       type: "object" as const,
@@ -511,7 +518,8 @@ export const tools: Tool[] = [
       "Always specify timezone for local time interpretation. " +
       "Examples: CRON daily at 9am: {scheduleType:3, cronExpression:'0 9 * * *'}. " +
       "RunOnce: {scheduleType:1, startTime:'2026-01-20T14:30:00Z'}. " +
-      "RunEvery 30min: {scheduleType:2, runEveryCount:30, runEveryPeriod:1}.",
+      "RunEvery 30min: {scheduleType:2, runEveryCount:30, runEveryPeriod:1}. " +
+      ENCRYPTED_INPUT_PARAMETER_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -562,7 +570,7 @@ export const tools: Tool[] = [
           enum: ["Text", "TextAndHtml"],
           description: "Log format. 'Text' for plain text, 'TextAndHtml' for both. Default: 'Text'.",
         },
-        isExclusive: { type: "boolean", description: "If true, prevents concurrent runs of this agent. Default: false." },
+        isExclusive: { type: "boolean", description: "If true, prevents concurrent runs of this agent. Default: true." },
         isWaitOnFailure: { type: "boolean", description: "If true, waits before retrying after a failure. Default: false." },
         // NOTE: proxyPoolId and serverGroupId are intentionally omitted from the MCP tool.
         // The API supports them, but users have no way to discover valid IDs through the MCP
@@ -632,7 +640,9 @@ export const tools: Tool[] = [
       "Update an existing schedule for an agent. Modify timing, parameters, or other settings. " +
       "Answers: 'Change the schedule to run at 10am', 'Update the cron expression', 'Modify the schedule timezone'. " +
       "Three schedule types: RunOnce (1), RunEvery (2), CRON (3). " +
-      "TIP: Use get_agent_schedule or list_agent_schedules first to see current settings before updating.",
+      "TIP: Use get_agent_schedule or list_agent_schedules first to see current settings before updating. " +
+      SCHEDULE_UPDATE_REPLACES_WARNING + " " +
+      ENCRYPTED_INPUT_PARAMETER_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -932,7 +942,7 @@ export const tools: Tool[] = [
   {
     name: "list_spaces",
     description:
-      "List all accessible spaces (folders for organizing agents into groups). " +
+      "List all accessible spaces (folders of agents). " +
       "Answers: 'What spaces do I have?', 'Show my folders', 'List agent groups'. " +
       "Returns: Array of spaces with id, name, created and, where available, scope and access. " +
       "USE THIS to find spaceId before using get_space_agents or filtering list_agents by space.",
@@ -949,8 +959,8 @@ export const tools: Tool[] = [
   {
     name: "get_space",
     description:
-      "Get details of a specific space, including its settings. " +
-      "Answers: 'Tell me about space X', 'Show space details'. " +
+      "Get details of a specific space (a folder of agents), including its settings. " +
+      "Answers: 'Tell me about space X', 'Show space details', 'Tell me about the Production folder'. " +
       "Returns: Space details with id, name, organizationId, created and, where available, scope and access.",
     inputSchema: {
       type: "object" as const,
@@ -971,7 +981,7 @@ export const tools: Tool[] = [
   {
     name: "get_space_agents",
     description:
-      "List all agents that belong to a specific space. " +
+      "List all agents that belong to a specific space (a folder of agents). " +
       "Answers: 'What agents are in space X?', 'Show agents in the Production folder'. " +
       "Returns: Array of agents in the space with id, name, status, configType, lastActivity. " +
       "ALTERNATIVE: You can also use list_agents with spaceId filter. " +
@@ -996,7 +1006,7 @@ export const tools: Tool[] = [
   {
     name: "get_space_agent_count",
     description:
-      "Get the number of agents in a space as a single total. " +
+      "Get the number of agents in a space (a folder of agents) as a single total. " +
       "USE THIS for any question about how many agents a space contains — do NOT call " +
       "get_space_agents and count the results yourself. " +
       "Answers: 'How many agents are in space X?', 'What's the total agent count for the " +
@@ -1024,7 +1034,7 @@ export const tools: Tool[] = [
   {
     name: "search_space_by_name",
     description:
-      "Find a space by its name. Use when user mentions a space by name instead of ID. " +
+      "Find a space (a folder of agents) by its name. Use when user mentions a space by name instead of ID. " +
       "Answers: 'Find the Production space', 'Get the Bot Blocking folder'. " +
       "Returns: Matching space with id, name, created and, where available, scope and access. " +
       "NEXT STEP: Use the returned spaceId with get_space_agents or run_space_agents.",
@@ -1047,10 +1057,11 @@ export const tools: Tool[] = [
   {
     name: "run_space_agents",
     description:
-      "Start ALL agents in a space at once (batch operation). Useful for running a group of related agents together. " +
+      "Start ALL agents in a space (a folder of agents) at once (batch operation). Useful for running a group of related agents together. " +
       "Answers: 'Run all agents in space X', 'Execute the Production folder', 'Start all scrapers in Bot Blocking'. " +
       "Returns: Summary with totalAgents, agentsStarted, agentsFailed, and individual results. " +
       "WARNING: This starts multiple agents. Use get_space_agents first to see what will run. " +
+      ENCRYPTED_INPUT_PARAMETER_NOTE + " " +
       PRE_CALL_CHECK,
     inputSchema: {
       type: "object" as const,
@@ -1178,14 +1189,17 @@ export const tools: Tool[] = [
   {
     name: "start_agent_build",
     description:
-      "Start a new AI-powered agent building session from a natural language prompt. " +
-      "By default (waitForCompletion=true), this call waits for the build to finish and returns the agentId directly — no polling required. " +
-      "Unlike start_agent (which defaults to async because run durations vary widely), start_agent_build defaults to sync because builds typically complete in 1-2 minutes. " +
-      "The agent is saved to your workspace as soon as the AI creates it. " +
-      "Set waitForCompletion=false to get the sessionId immediately and poll manually via get_agent_build_status. " +
-      `If the build times out (>${AGENT_BUILD_MAX_WAIT_LABEL}), the build is still running — the response will include the sessionId so you can check status manually via get_agent_build_status. ` +
-      "Note: clients should set a tool-call timeout > 5 min or enable resetTimeoutOnProgress, as the default MCP SDK timeout (60s) may expire before the build completes on slow sites. " +
-      "Optionally call stop_agent_build to abort early while still in 'processing'. " +
+      "Start an AI-powered build of a new agent from a natural language prompt. " +
+      `The call returns within about ${BUILD_HOLD_DEFAULT_S} seconds: as soon as the build has written its plan, at once if it finishes, otherwise when the ${BUILD_HOLD_DEFAULT_S} seconds pass. ` +
+      "A build can take several minutes. " +
+      "The result text is a short status card: the stage, the plan and what it guessed without asking, the time so far, a link where the user can watch the build live, and the sessionId. " +
+      "structuredContent has the same facts (sessionId, status, stage, done, elapsedSeconds, watchUrl, agentUrl, nextCheckSeconds, agentId, agentName, plan, report, sample, partial, summary). " +
+      "While done is false the build keeps running on Sequentum's servers whether or not anyone checks. " +
+      `Each card is meant to be relayed to the user as one short status line; the next update comes from get_agent_build_status with the sessionId and waitSeconds ${BUILD_HOLD_DEFAULT_S}. ` +
+      "There is nothing more to check once done is true or the user no longer wants updates: the build goes on either way, and an agent it saves appears in list_agents. " +
+      "A cancelled, timed-out or disconnected tool call does not stop the build; only stop_agent_build does. " +
+      "A build that failed or was stopped is an error result that still carries the sessionId. " +
+      "Set waitForCompletion=false to get only the sessionId at once. " +
       "If spaceName is known, resolve it to a spaceId via search_space_by_name first. " +
       BUILD_RESULT_FIELDS + " " +
       PRE_CALL_CHECK + " " +
@@ -1206,14 +1220,14 @@ export const tools: Tool[] = [
         spaceId: {
           type: "number",
           description:
-            "Optional space ID to associate the agent with. Use search_space_by_name to get the ID from a name. " +
-            "If omitted, the default space is used.",
+            "Optional ID of the space (a folder of agents) to save the agent to. Resolve a space by name with search_space_by_name. " +
+            "If omitted, the agent is saved to the caller's Personal agents.",
         },
         waitForCompletion: {
           type: "boolean",
           description:
-            `If true (default), wait for the build to complete and return the agentId directly in a single call (up to ~${AGENT_BUILD_MAX_WAIT_LABEL}). ` +
-            "If false, return the sessionId immediately for manual polling via get_agent_build_status.",
+            `If true (default), wait up to ${BUILD_HOLD_DEFAULT_S} seconds for the plan or the end of the build and return a status card. ` +
+            "If false, return only the sessionId at once.",
         },
       },
       required: ["prompt"],
@@ -1231,20 +1245,36 @@ export const tools: Tool[] = [
   {
     name: "get_agent_build_status",
     description:
-      "Poll the status of an agent building session. " +
-      "Returns { status, agentId?, agentName?, plan?, report?, sample?, partial?, summary?, error? }. " +
-      "status: 'processing' (keep polling) | 'ready' | 'completed' | 'error' | 'cancelled'. " +
+      "Check an agent build started by start_agent_build. " +
+      "The result text is a short status card meant to be relayed to the user as one status line; structuredContent has " +
+      "{ sessionId, status, stage, done, elapsedSeconds, watchUrl?, agentUrl?, nextCheckSeconds?, agentId?, agentName?, plan?, report?, sample?, partial?, summary?, error? }. " +
+      "status: 'processing' | 'ready' | 'completed' | 'error' | 'cancelled'. " +
+      "stage says in a few words what the build is doing. done is true once the build has finished, failed or stopped, or its session has ended; " +
+      "while it is false the build keeps running whether or not anyone checks. " +
+      `With waitSeconds (0-${BUILD_HOLD_MAX_S}) the call waits on the server and returns as soon as the status changes, the plan appears or a test run returns new rows, or when the wait ends; ` +
+      `waitSeconds ${BUILD_HOLD_DEFAULT_S} gives one update per call. Without it the call returns at once. ` +
+      "Stage 'Checking' means no status read succeeded during this call; the build is not affected, so call again as the card says. " +
+      "Stage 'Ended' (done true) means the session is gone, usually because the build finished a while ago: do not check it again, find an agent it saved with list_agents. " +
       BUILD_RESULT_FIELDS + " " +
       "`plan` appears while still 'processing', once the builder has seen the page. " +
-      "STOP POLLING on: completed, ready, error, or cancelled — the session tears down automatically. " +
-      "The returned agentId is the permanent workspace ID usable with get_agent, run_agent, schedule tools, and every other endpoint that takes an agentId. " +
-      "POLLING CADENCE: honor any user-expressed preference (e.g., 'poll quickly', 'every N seconds'); otherwise use moderate backoff (~5s start, max ~30s between polls).",
+      "`sample` can appear while still 'processing' too, after a test run of the Agent: the stage is then 'Test run returned rows' and the card shows up to 3 rows. " +
+      "When those rows are new in this call, or the build has finished, the result also carries a screenshot of the page the rows came from as image content. " +
+      "There is nothing more to check once done is true. " +
+      "The agentId is the permanent workspace ID usable with get_agent, start_agent, schedule tools, and every other endpoint that takes an agentId. " +
+      "If the user asks for a different cadence, honor it.",
     inputSchema: {
       type: "object" as const,
       properties: {
         sessionId: {
           type: "string",
           description: "The session ID returned by start_agent_build.",
+        },
+        waitSeconds: {
+          type: "number",
+          description:
+            `Optional, 0-${BUILD_HOLD_MAX_S} (larger values count as ${BUILD_HOLD_MAX_S}; default 0). How long to wait on the server for the status to change before returning. ` +
+            `Use ${BUILD_HOLD_DEFAULT_S} to follow a running build.`,
+          minimum: 0,
         },
       },
       required: ["sessionId"],
@@ -1264,7 +1294,8 @@ export const tools: Tool[] = [
       "Abort an in-progress agent building session early. Optional — only needed if you want to cancel before the build completes. " +
       "Has no effect once the session has already reached a terminal status (completed, ready, error, or cancelled). " +
       "Any agent already saved to your workspace before the abort remains there — use the standard agents API to delete it if unwanted. " +
-      "Returns 204 No Content.",
+      "Returns { stopped: true, sessionId }. This is the only way to stop a build: a cancelled or timed-out " +
+      "start_agent_build or get_agent_build_status call leaves it running.",
     inputSchema: {
       type: "object" as const,
       properties: {

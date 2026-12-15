@@ -13,14 +13,17 @@ import {
   type JsonSchemaType,
 } from "@modelcontextprotocol/server";
 import { SERVER_INSTRUCTIONS } from "./policies.js";
-import { AGENT_BUILD_ERROR_MESSAGE, LIST_CACHE_TTL_MS, MAX_TOOL_INPUT_ELEMENTS } from "./constants.js";
+import { AGENT_BUILD_ERROR_MESSAGE, LIST_CACHE_TTL_MS, MAX_TOOL_INPUT_ELEMENTS, MCP_TASKS_ENABLED } from "./constants.js";
+import { clientDeclaresTasks, installTaskSupport } from "./tasks.js";
 import { SequentumApiClient } from "../api/api-client.js";
 import { ApiRequestError, RateLimitError, AuthenticationError } from "../api/types.js";
 import { tools } from "./tools.js";
 import { resources, resourceTemplates, readResource } from "./resources.js";
 import { prompts, getPromptMessages } from "./prompts.js";
+import type { WorkflowSkills } from "./skills.js";
 import { toolDispatch, type ProgressFn } from "./tools/index.js";
 import { RESOURCE_SCOPES, TOOL_SCOPES, scopeChallengeFor } from "./tool-scopes.js";
+import { TOOL_CONFIRMATIONS, confirmationGate } from "./confirmations.js";
 import { DEBUG, isPaginatedResponse, parseScheduleParams, validateScheduleStartTime } from "./tools/shared.js";
 
 // ==========================================
@@ -175,9 +178,19 @@ async function readResourceResult(uri: URL, apiClient: SequentumApiClient) {
  *
  * @param apiClient - The API client to use for this server instance
  * @param version - The server version string from package.json
+ * @param skills - The skills from loadWorkflowSkills; each prompt's text is an argument preamble followed by its skill body
+ * @param options.tasksEnabled - Serve MCP Tasks for start_agent_build; defaults to MCP_TASKS_ENABLED
+ * @param options.controlCenterUrl - Public Control Center origin for links in build results; omitted, no links
  * @returns Configured MCP Server instance
  */
-export function createMcpServer(apiClient: SequentumApiClient, version: string): McpServer {
+export function createMcpServer(
+  apiClient: SequentumApiClient,
+  version: string,
+  skills: WorkflowSkills,
+  options: { tasksEnabled?: boolean; controlCenterUrl?: string } = {}
+): McpServer {
+  const tasksEnabled = options.tasksEnabled ?? MCP_TASKS_ENABLED;
+  const controlCenterUrl = options.controlCenterUrl;
   // Capabilities are intentionally NOT declared: McpServer derives them from the
   // registrations below. (It advertises `listChanged: true` for each even though
   // this server never emits those notifications — a known, accepted SDK behaviour
@@ -214,9 +227,10 @@ export function createMcpServer(apiClient: SequentumApiClient, version: string):
         "resources/list": PUBLIC_LIST_HINT,
         "resources/templates/list": PUBLIC_LIST_HINT,
         "server/discover": PUBLIC_LIST_HINT,
-        // NOT public and NOT tunable: every resource is API-backed and scoped to the
-        // caller's OAuth token (agents, credit balances, spending). A shared
-        // intermediary caching this publicly would serve one tenant's data to another.
+        // NOT public and NOT tunable: every resource except the skill:// files (static
+        // public text with no scope) is API-backed and scoped to the caller's OAuth token
+        // (agents, credit balances, spending). A shared intermediary caching this
+        // publicly would serve one tenant's data to another.
         "resources/read": { ttlMs: 0, cacheScope: "private" as const },
       },
     }
@@ -225,6 +239,12 @@ export function createMcpServer(apiClient: SequentumApiClient, version: string):
   // ==========================================
   // Tools
   // ==========================================
+
+  for (const name of Object.keys(TOOL_CONFIRMATIONS)) {
+    if (!tools.some((tool) => tool.name === name)) {
+      throw new Error(`Confirmation declared for unknown tool "${name}" in confirmations.ts`);
+    }
+  }
 
   // Registration is driven by iterating tools.ts so it remains the single source
   // of tool metadata (description, raw JSON Schema, annotations).
@@ -279,15 +299,27 @@ export function createMcpServer(apiClient: SequentumApiClient, version: string):
         };
 
         try {
-          return await handler((args ?? {}) as Record<string, unknown>, {
+          // Destructive tools ask the user first when the client can show a form;
+          // see confirmations.ts for when that applies.
+          const toolArgs = (args ?? {}) as Record<string, unknown>;
+          const gate = confirmationGate(tool.name, toolArgs, ctx.mcpReq);
+          if (gate.kind === "respond") return gate.result;
+
+          return await handler(toolArgs, {
             apiClient,
             sendProgress,
-            // start_agent_build stops the backend build when the client cancels
-            // mid-poll; ToolDeps.signal is required so this cannot be dropped.
+            // The build tools stop waiting (never the build) when the client cancels.
             signal: ctx.mcpReq.signal,
+            tasksDeclared:
+              tasksEnabled && clientDeclaresTasks(ctx.mcpReq.envelope as Record<string, unknown> | undefined),
+            controlCenterUrl,
           });
         } catch (error) {
-          return formatToolError(error);
+          const result = formatToolError(error);
+          // tools/builds.ts tags errors raised after a build started with its sessionId and next step.
+          const buildNote = error instanceof Error ? (error as { buildNote?: unknown }).buildNote : undefined;
+          if (typeof buildNote === "string") result.content[0].text += `\n${buildNote}`;
+          return result;
         }
       }
     );
@@ -297,8 +329,9 @@ export function createMcpServer(apiClient: SequentumApiClient, version: string):
   // Resources
   // ==========================================
 
-  // Every resource is API-backed, so each declares the scope of the endpoint it reads,
-  // exactly like the tools above. scopeChallenge is not part of resources/list output.
+  // Every resource except the skill:// files (static public text with no scope) is
+  // API-backed, so each declares the scope of the endpoint it reads, exactly like the
+  // tools above. scopeChallenge is not part of resources/list output.
   const resourceScopeChallenge = (uriOrTemplate: string) => {
     const requiredScopes = RESOURCE_SCOPES[uriOrTemplate];
     if (!requiredScopes) {
@@ -339,6 +372,14 @@ export function createMcpServer(apiClient: SequentumApiClient, version: string):
   }
 
   // ==========================================
+  // Skills
+  // ==========================================
+
+  // Serves the workflow skills (skills/list, skills/get, and the skill:// files via
+  // resources/list and resources/read) next to the API-backed resources above.
+  skills.catalog.attach(server);
+
+  // ==========================================
   // Prompts
   // ==========================================
 
@@ -364,9 +405,18 @@ export function createMcpServer(apiClient: SequentumApiClient, version: string):
           console.error(`[DEBUG] Prompt requested: ${prompt.name}`);
           console.error(`[DEBUG] Args: ${JSON.stringify(redactDebugArgs(args))}`);
         }
-        return { messages: getPromptMessages(prompt.name, args) };
+        return { messages: getPromptMessages(prompt.name, args, skills.bodies) };
       }
     );
+  }
+
+  // ==========================================
+  // Tasks
+  // ==========================================
+
+  // Last, so the tools/call handler it wraps is already registered.
+  if (tasksEnabled) {
+    installTaskSupport(server, apiClient, controlCenterUrl);
   }
 
   return server;

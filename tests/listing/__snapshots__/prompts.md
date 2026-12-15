@@ -32,7 +32,7 @@ Start an agent and monitor it until completion. Finds the agent, reviews its inp
 
 ## space-overview
 
-Get a comprehensive overview of all agents in a space including their statuses, recent activity, and any failures.
+Get a comprehensive overview of all agents in a space (a folder of agents) including their statuses, recent activity, and any failures.
 
 - `spaceName` (required): The name of the space to review.
 
@@ -60,11 +60,11 @@ Compare the last successful and last failed runs of an agent to identify what ch
 Build a new web scraping agent from a natural language description using the AI agent builder. Calls start_agent_build, which waits internally for the build to complete and returns the agentId directly. The agent is saved to the workspace automatically once the AI completes the build.
 
 - `prompt` (required): What you want to scrape or automate, in your own words. Keep it as close to your natural phrasing as possible — the agent builder infers technical details (pagination, lazy-load, output format, etc.) server-side. Must be between 10 and 5000 characters.
-- `spaceName`: Optional name of the space to save the agent to. If omitted, the default space is used.
+- `spaceName`: Optional name of the space (a folder of agents) to save the agent to. If omitted, the agent is saved to the caller's Personal agents.
 
 ## inspect-agent-draft
 
 Inspect the current state of an in-progress agent build session. Shows the draft agent details once the AI has finished building, so the user can decide whether to save or discard it.
 
 - `sessionId` (required): The session ID returned by start_agent_build.
-- `pollingPreference`: Optional hint for how aggressively to poll get_agent_build_status if the session is still in progress. Examples: 'fast' (every 2–3s), 'normal' (start ~5s, back off to ~15s), 'slow' (every 30s), or a free-form instruction like 'poll every 5 seconds'. If omitted, a moderate cadence with backoff is used.
+- `pollingPreference`: Optional hint for how aggressively to poll get_agent_build_status if the session is still in progress. Examples: 'fast' (every 2–3s), 'normal' (start ~5s, back off to ~15s), 'slow' (every 30s), or a free-form instruction like 'poll every 5 seconds'. If omitted, each status call waits up to 45 seconds for a change (waitSeconds 45).

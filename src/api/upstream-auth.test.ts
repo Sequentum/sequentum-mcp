@@ -33,14 +33,15 @@ describe("upstream-auth context", () => {
     expect(described.revoked).toEqual({ description: "Token revoked" });
   });
 
-  it("ignores client_credentials, agent and missing token types", () => {
-    for (const type of ["client_credentials", "agent", undefined]) {
+  it("ignores client_credentials and missing token types", () => {
+    for (const type of ["client_credentials", undefined]) {
       const ctx = makeCtx(type);
       runWithUpstreamAuth(ctx, () => noteUpstreamUnauthorized(err(401, CHALLENGE)));
       expect(ctx.revoked).toBeUndefined();
       expect(isHoldable(ctx)).toBe(false);
     }
     expect(isHoldable(makeCtx("authorization_code"))).toBe(true);
+    expect(isHoldable(makeCtx("agent"))).toBe(true);
     expect(isHoldable(undefined)).toBe(false);
   });
 
@@ -103,5 +104,54 @@ describe("upstream-auth context", () => {
       noteUpstreamUnauthorized(err(401, `${CHALLENGE}, error_description="second"`));
     });
     expect(ctx.revoked).toEqual({ description: "first" });
+  });
+
+  it("records an agent token's MFA refusal with its description", () => {
+    const mfa =
+      "Multi-factor authentication is now required for the user this agent acts for. Register again and have them approve it.";
+    const ctx = makeCtx("agent");
+    runWithUpstreamAuth(ctx, () =>
+      noteUpstreamUnauthorized(err(401, `${CHALLENGE}, error="invalid_token", error_description="${mfa}"`))
+    );
+    expect(ctx.revoked).toEqual({ description: mfa });
+  });
+
+  it("records an agent token's stamp-change and revoked-registration refusals without a description", () => {
+    // The Control Center sends the same bare challenge for both causes.
+    // Cause: the user's security stamp changed (password change, MFA rotation).
+    const stampChanged = makeCtx("agent");
+    runWithUpstreamAuth(stampChanged, () => noteUpstreamUnauthorized(err(401, CHALLENGE)));
+    expect(stampChanged.revoked).toEqual({ description: null });
+
+    // Cause: the agent registration was revoked.
+    const registrationRevoked = makeCtx("agent");
+    runWithUpstreamAuth(registrationRevoked, () => noteUpstreamUnauthorized(err(401, CHALLENGE)));
+    expect(registrationRevoked.revoked).toEqual({ description: null });
+  });
+
+  it("holds an agent token's mutation", () => {
+    const ctx = makeCtx("agent");
+    runWithUpstreamAuth(ctx, () => {
+      beginUpstreamMutation()(true);
+      noteUpstreamUnauthorized(err(401, CHALLENGE));
+    });
+    expect(ctx.revoked).toBeUndefined();
+    expect(mayAnswerUnauthorized(ctx)).toBe(false);
+
+    const inFlight = makeCtx("agent");
+    runWithUpstreamAuth(inFlight, () => {
+      noteUpstreamUnauthorized(err(401, CHALLENGE));
+      beginUpstreamMutation();
+    });
+    expect(inFlight.revoked).toBeDefined();
+    expect(mayAnswerUnauthorized(inFlight)).toBe(false);
+  });
+
+  it("ignores an agent token's 403", () => {
+    const ctx = makeCtx("agent");
+    runWithUpstreamAuth(ctx, () =>
+      noteUpstreamUnauthorized(err(403, `${CHALLENGE}, error="insufficient_scope"`))
+    );
+    expect(ctx.revoked).toBeUndefined();
   });
 });
