@@ -58,6 +58,7 @@ const CONTROL_CENTER_ACTION_SCOPES = {
   "ApiSpaceController.GetSpaceAgents": "spaces:read",
   "ApiSpaceController.GetSpaceAgentCount": "spaces:read",
   "ApiSpaceController.CreateSpace": "spaces:write",
+  "ApiSpaceController.RenameSpace": "spaces:write",
   "ApiSpaceController.RunAllAgentsInSpace": "spaces:write",
   "ApiSpaceController.SearchSpaceByName": "spaces:read",
 
@@ -117,6 +118,7 @@ const TOOL_ACTIONS: Readonly<Record<string, readonly ControlCenterAction[]>> = {
   get_space_agent_count: ["ApiSpaceController.GetSpaceAgentCount"],
   search_space_by_name: ["ApiSpaceController.SearchSpaceByName"],
   create_space: ["ApiSpaceController.CreateSpace"],
+  rename_space: ["ApiSpaceController.RenameSpace"],
   run_space_agents: ["ApiSpaceController.RunAllAgentsInSpace"],
   get_runs_summary: ["ApiAnalyticsController.GetRunsSummary"],
   get_records_summary: ["ApiAnalyticsController.GetRecordsSummary"],

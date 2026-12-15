@@ -1,6 +1,6 @@
 # Tool Reference
 
-The Sequentum MCP Server provides 44 tools across 9 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
+The Sequentum MCP Server provides 45 tools across 9 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
 
 > **Pagination:** Tools that return lists (`list_agents`, `get_agent_runs`, `get_credit_history`, `get_agents_usage`, `get_agent_runs_cost`) support pagination via `pageIndex` (1-based) and `recordsPerPage`. When the result is paginated, the response includes the total count so you know if more pages are available.
 
@@ -51,6 +51,7 @@ The Sequentum MCP Server provides 44 tools across 9 categories for managing web 
 | [`get_space_agent_count`](#get_space_agent_count) | Get the number of agents in a space |
 | [`search_space_by_name`](#search_space_by_name) | Find a space by name |
 | [`create_space`](#create_space) | Create a space (organization administrators only) |
+| [`rename_space`](#rename_space) | Rename a space (organization administrators only) |
 | [`run_space_agents`](#run_space_agents) | Start all agents in a space (batch) |
 | **Analytics & Diagnostics** | |
 | [`get_runs_summary`](#get_runs_summary) | Get aggregate run statistics for a date range |
@@ -1160,6 +1161,44 @@ The new space with `id`, `name`, `organizationId`, `created` and, where availabl
 ```
 Create a space called Competitors
 Make a Sales folder and build an agent in it
+```
+
+---
+
+### rename_space
+
+Rename a space. Only the name changes: the space keeps its id, its agents, its access settings and User Group grants, its scope, its server group and its run retention settings.
+
+Only organization administrators can rename spaces. Requires the `spaces:write` scope.
+
+Renaming a space to its current name succeeds and changes nothing. A change of letter case only, such as `prices` to `Prices`, is allowed. The `Commands` space and the global `Command Templates` space are system spaces and cannot be renamed.
+
+#### Parameters
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `spaceId` | number | Yes | The ID of the space to rename. Use `list_spaces` or `search_space_by_name` to find it. |
+| `name` | string | Yes | The new name: 3 to 50 characters, unique in the organization (not case-sensitive). "Commands" and "Command Templates" are reserved, except as a change of letter case of the space's current name. |
+
+#### Returns
+
+The renamed space with `id`, `name`, `organizationId`, `created` and, where available, `scope` and `access`.
+
+#### Errors
+
+| Condition | What happens |
+|-----------|-------------|
+| Caller is not an organization administrator | `Access Denied: Only organization administrators can rename spaces` |
+| `spaceId` or `name` missing | A tool error saying which is required, before the Control Center is called |
+| Name empty, shorter than 3 or longer than 50 characters, reserved, or already used | The Control Center's message naming the rule, for example one starting `API Error (400): A space named 'Sales' already exists.` |
+| The space is the `Commands` or global `Command Templates` system space | `API Error (400): 'Commands' is a system space and cannot be renamed.` |
+| Space not found or not visible to the caller | `Not Found: ` followed by the Control Center's message |
+
+#### Example Prompts
+
+```
+Rename the Sales space to Leads
+Call my Competitors folder Rivals
 ```
 
 ---

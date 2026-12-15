@@ -1,8 +1,8 @@
 /**
  * The fake Control Center's state-changing V1 endpoints: those behind the destructive tools
- * (TOOL_CONFIRMATIONS in src/server/confirmations.ts) and the space create. Each changes the
- * mutable state, so a test can confirm through a read tool that the change happened, or that
- * it did not.
+ * (TOOL_CONFIRMATIONS in src/server/confirmations.ts), the space create and the space rename.
+ * Each changes the mutable state, so a test can confirm through a read tool that the change
+ * happened, or that it did not.
  */
 import type { Express } from "express";
 import { space } from "../../tests/output-schemas/fixtures.js";
@@ -64,5 +64,35 @@ export function registerWriteRoutes(app: Express, state: FakeState): void {
     const created = space({ id, name, isDefaultAccess: true, scope: "Private", access: [] });
     state.spaces.push(created);
     res.status(201).json(created);
+  });
+
+  // ApiSpaceController.RenameSpace: admins only, then the space must exist, then the duplicate
+  // rule (other spaces only), then 200 with the space. The other name rules and the system-space
+  // check are the Control Center's and not reproduced here.
+  app.put("/api/v1/spaces/:spaceId/name", (req, res) => {
+    if (state.nonAdmins.has(res.locals.token as string)) {
+      res.status(403).json({
+        statusCode: 403,
+        statusDescription: "Forbidden",
+        message: "Only organization administrators can rename spaces",
+      });
+      return;
+    }
+    const target = state.spaces.find((s) => s.id === Number(req.params.spaceId));
+    if (!target) {
+      res.status(404).json({ message: "space not found" });
+      return;
+    }
+    const name = String((req.body as { Name?: unknown } | undefined)?.Name ?? "");
+    if (state.spaces.some((s) => s !== target && String(s.name).toLowerCase() === name.toLowerCase())) {
+      res.status(400).json({
+        statusCode: 400,
+        statusDescription: "BadRequest",
+        message: `A space named '${name}' already exists. Space names must be unique (names are not case-sensitive).`,
+      });
+      return;
+    }
+    target.name = name;
+    res.json(target);
   });
 }
