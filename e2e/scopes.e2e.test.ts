@@ -28,26 +28,6 @@ describe.each(ERAS)("scope challenge on %s", (era) => {
     expect(calls.filter((call) => call.token === narrow)).toEqual([]);
   });
 
-  it("answers 403 insufficient_scope naming spaces:write for create_space, before calling the Control Center", async () => {
-    const readOnly = token({ scopes: ["spaces:read"] });
-    const res = await rawMcpPost(
-      {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "create_space", arguments: { name: "Market prices" } },
-      },
-      { era, token: readOnly }
-    );
-
-    expect(res.status).toBe(403);
-    const challenge = res.headers.get("www-authenticate") ?? "";
-    expect(challenge).toMatch(/error="insufficient_scope"/);
-    expect(challenge).toMatch(/scope="[^"]*spaces:write/);
-    const calls = await fakeCc.calls();
-    expect(calls.filter((call) => call.token === readOnly)).toEqual([]);
-  });
-
   it("lets the same narrow token call a tool its scope covers", async () => {
     const client = await connectClient({ era, token: token({ scopes: ["agents:read"] }) });
     try {

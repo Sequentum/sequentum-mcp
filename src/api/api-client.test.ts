@@ -2252,43 +2252,6 @@ describe("SequentumApiClient", () => {
     });
   });
 
-  describe("createSpace", () => {
-    it("POSTs { Name } to /api/v1/spaces and returns the 201 body", async () => {
-      const created = { id: 950, name: "Market prices", organizationId: 1, isDefaultAccess: true };
-      vi.mocked(fetch).mockResolvedValueOnce({
-        ok: true,
-        status: 201,
-        headers: new Headers({ "content-type": "application/json" }),
-        json: async () => created,
-      } as Response);
-
-      const result = await client.createSpace("Market prices");
-
-      const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
-      expect(url).toBe("https://api.example.com/api/v1/spaces");
-      expect(init.method).toBe("POST");
-      expect(JSON.parse(init.body as string)).toEqual({ Name: "Market prices" });
-      expect(result).toEqual(created);
-    });
-
-    it("is not retried on 503, so one call never creates two spaces", async () => {
-      client = authedClient(mockBaseUrl, 30000, 3);
-      (client as any).baseDelayMs = 0;
-      (client as any).maxDelayMs = 0;
-      vi.mocked(fetch).mockResolvedValue({
-        ok: false,
-        status: 503,
-        statusText: "Service Unavailable",
-        text: async () => "",
-      } as Response);
-
-      const error = await client.createSpace("Market prices").catch((e: unknown) => e);
-      expect(error).toBeInstanceOf(ApiRequestError);
-      expect((error as ApiRequestError).statusCode).toBe(503);
-      expect(fetch).toHaveBeenCalledTimes(1);
-    });
-  });
-
   // ==========================================
   // Analytics Operations Tests
   // ==========================================

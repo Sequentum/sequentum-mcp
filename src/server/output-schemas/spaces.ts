@@ -5,7 +5,6 @@ export const spaceOutputSchemas: Record<string, JsonSchema> = {
   list_spaces: arrayOf(Space),
   get_space: Space,
   search_space_by_name: Space,
-  create_space: Space,
   get_space_agents: arrayOf(SpaceAgent),
   get_space_agent_count: Count,
   run_space_agents: obj({

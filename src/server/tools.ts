@@ -1055,36 +1055,6 @@ export const tools: Tool[] = [
     },
   },
   {
-    name: "create_space",
-    description:
-      "Create a space (a folder of agents) in the user's organization, with default access and Private scope. " +
-      "Only organization administrators can create spaces; anyone else gets an Access Denied error saying so. " +
-      "Answers: 'Create a space called Competitors', 'Make a Sales folder'. " +
-      "Returns: The new space with id, name, organizationId, created and, where available, scope and access. " +
-      "NEXT STEP: Pass the returned id as start_agent_build's spaceId to build an agent into the new space.",
-    inputSchema: {
-      type: "object" as const,
-      properties: {
-        name: {
-          type: "string",
-          description:
-            "The new space's name: 3 to 50 characters, unique in the organization (not case-sensitive). " +
-            "\"Commands\" and \"Command Templates\" are reserved.",
-        },
-      },
-      required: ["name"],
-    },
-    outputSchema: outputSchemaFor("create_space"),
-    annotations: {
-      title: "Create Space",
-      readOnlyHint: false,
-      destructiveHint: false,
-      // A repeat with the same name is refused as a duplicate, so it does not converge on success.
-      idempotentHint: false,
-      openWorldHint: false,
-    },
-  },
-  {
     name: "run_space_agents",
     description:
       "Start ALL agents in a space (a folder of agents) at once (batch operation). Useful for running a group of related agents together. " +
