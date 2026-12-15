@@ -6,7 +6,9 @@ pipeline {
     // Jenkins reads this file from git, so these defaults are what the job shows, but
     // only from the build after the one that changes them: the first "Build with
     // Parameters" after a switch still pre-fills the old SourceBranch, so type the new one.
-    // When you cut a new release line, change the SourceBranch default too.
+    // Change the SourceBranch default to a new release line only once it can go to
+    // production. It stays on release/3.2 while QA builds release/3.3: 3.3's space tools
+    // call Control Center routes that production's Control Center does not serve yet.
     parameters {
         // Never an older line once main moves on: the job resets the patch count when
         // SourceBranch's release differs from the one in main's version_state.json, so after

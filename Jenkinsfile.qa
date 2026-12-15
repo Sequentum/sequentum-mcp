@@ -10,11 +10,12 @@ pipeline {
     // cancelled one saves nothing. So just before merging a switch, set the TargetBranch
     // default to the new branch on the job's Configure page, with no build in between; the
     // poll's first build then uses it and saves it again from this file. QA builds
-    // release/3.2, the minor line for the new features on develop; release/3.1 takes
-    // hotfixes only. When you cut the next release line, change this default in the same
-    // commit, and the SourceBranch default in Jenkinsfile.prod too.
+    // release/3.3, the minor line for the new features on develop; release/3.2 is the
+    // production line and takes fixes only, which this job no longer builds. When you cut
+    // the next release line, change this default in the same commit. Change the
+    // SourceBranch default in Jenkinsfile.prod only once that line can go to production.
     parameters {
-        string(name: 'TargetBranch', defaultValue: 'release/3.2', description: 'Release branch to merge develop into, like release/3.2')
+        string(name: 'TargetBranch', defaultValue: 'release/3.3', description: 'Release branch to merge develop into, like release/3.3')
     }
 
     options {
