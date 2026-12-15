@@ -40,13 +40,6 @@
   Clients that do not declare the extension, legacy clients and `waitForCompletion: false` calls
   behave as before. With the flag on, a legacy `initialize` also lists the extension, but a legacy
   `tools/call` never creates a task.
-- **`create_space` creates a space (a folder of agents) by name and returns it**, so a client can
-  build an agent into it right away with `start_agent_build`'s `spaceId`. The space gets the
-  Control Center's "New space" defaults (default access, Private scope). Only organization
-  administrators can create spaces; for anyone else the tool error carries the Control Center's
-  reason instead of the generic "Access Denied" line. Duplicate, reserved, too short or too long
-  names are refused with the Control Center's message. Needs the `spaces:write` scope and a Control
-  Center that serves `POST /api/v1/spaces`.
 - **`/health` reports whether MCP Tasks are on** (`"tasks": true` or `false`), and the startup log
   line says `tasks=enabled` or `tasks=disabled`, so a deployment's `MCP_TASKS_ENABLED` setting can be
   checked with one request.

@@ -71,18 +71,6 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
     res.status(204).end();
   });
 
-  // Body: { token }. The fake then answers that token as a user who is not an organization
-  // administrator, where an endpoint checks (POST /api/v1/spaces).
-  app.post("/__e2e/non-admin", (req, res) => {
-    const { token } = (req.body ?? {}) as { token?: unknown };
-    if (typeof token !== "string" || !token) {
-      res.status(400).json({ error: "token required" });
-      return;
-    }
-    state.nonAdmins.add(token);
-    res.status(204).end();
-  });
-
   // ---- V1 API: record, then authenticate like the Control Center auth middleware ----
   app.use("/api/v1", (req: Request, res: Response, next: NextFunction) => {
     const token = bearerOf(req);
@@ -100,8 +88,6 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
       res.status(401).set("WWW-Authenticate", challenge).end();
       return;
     }
-    // The routes that answer per caller (POST /api/v1/spaces) read the token from here.
-    res.locals.token = token;
     next();
   });
 

@@ -1,10 +1,10 @@
 /**
  * The fake Control Center's read-only V1 endpoints: one route per GET the API client sends
- * (src/api/api-client.ts). Agents, runs, schedules and spaces come from the mutable state, so a write
+ * (src/api/api-client.ts). Agents, runs and schedules come from the mutable state, so a write
  * shows up on read-back; everything else is a fixed payload from the output-schema cases.
  */
 import type { Express, Response } from "express";
-import { SPACE_AGENTS, caseValue } from "./fixtures.js";
+import { SPACES, SPACE_AGENTS, caseValue } from "./fixtures.js";
 import type { FakeState, Row } from "./state.js";
 
 
@@ -67,12 +67,12 @@ export function registerReadRoutes(app: Express, state: FakeState): void {
   app.get("/api/v1/analytics/schedules/upcoming", (_req, res) => res.json(caseValue("getUpcomingSchedules")));
 
   // ---- Spaces ----
-  app.get("/api/v1/spaces", (_req, res) => res.json(state.spaces));
+  app.get("/api/v1/spaces", (_req, res) => res.json(SPACES));
   app.get("/api/v1/spaces/search", (req, res) =>
-    found(res, state.spaces.find((s) => s.name === req.query.name), "space")
+    found(res, SPACES.find((s) => s.name === req.query.name), "space")
   );
   app.get(`/api/v1/spaces/:spaceId`, (req, res) =>
-    found(res, state.spaces.find((s) => s.id === Number(req.params.spaceId)), "space")
+    found(res, SPACES.find((s) => s.id === Number(req.params.spaceId)), "space")
   );
   app.get(`/api/v1/spaces/:spaceId/agents/count`, (_req, res) => res.json(caseValue("getSpaceAgentCount")));
   app.get(`/api/v1/spaces/:spaceId/agents`, (_req, res) => res.json(SPACE_AGENTS));

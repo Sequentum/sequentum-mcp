@@ -1009,19 +1009,6 @@ export class SequentumApiClient {
   }
 
   /**
-   * Create a space in the caller's organization and return it (201). Only organization
-   * administrators may create one; the Control Center enforces the name rules and answers
-   * 400 or 403 with a message saying why. Not retried, being a POST.
-   * @param name - The new space's name, sent as given
-   */
-  async createSpace(name: string): Promise<SpaceApiModel> {
-    return this.request<SpaceApiModel>("/api/v1/spaces", {
-      method: "POST",
-      body: JSON.stringify({ Name: name }),
-    });
-  }
-
-  /**
    * Get all agents in a space
    * @param spaceId - The ID of the space
    */
