@@ -12,8 +12,9 @@ pipeline {
     // poll's first build then uses it and saves it again from this file. QA builds
     // release/3.3, the minor line for the new features on develop; release/3.2 is the
     // production line and takes fixes only, which this job no longer builds. When you cut
-    // the next release line, change this default in the same commit. Change the
-    // SourceBranch default in Jenkinsfile.prod only once that line can go to production.
+    // the next release line, change this default to it in the commit that starts QA
+    // building it. Change the SourceBranch default in Jenkinsfile.prod only once that line
+    // can go to production.
     parameters {
         string(name: 'TargetBranch', defaultValue: 'release/3.3', description: 'Release branch to merge develop into, like release/3.3')
     }
