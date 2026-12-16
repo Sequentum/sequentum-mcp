@@ -241,6 +241,7 @@ The server includes 11 reusable prompt templates that guide the AI through commo
   - [`agent-health-check`](docs/prompts-reference.md#agent-health-check) -- Comprehensive health overview for an agent
   - [`daily-operations-report`](docs/prompts-reference.md#daily-operations-report) -- Daily ops report across all agents
   - [`space-overview`](docs/prompts-reference.md#space-overview) -- Overview of all agents in a space
+  - [`organize-agents`](docs/prompts-reference.md#organize-agents) -- Put agents into a space, creating it if needed
 - **Execution**
   - [`run-and-monitor`](docs/prompts-reference.md#run-and-monitor) -- Start an agent and monitor until completion
   - [`schedule-agent`](docs/prompts-reference.md#schedule-agent) -- Walk through creating a schedule
@@ -255,7 +256,7 @@ The server includes 11 reusable prompt templates that guide the AI through commo
 
 ## Available Skills
 
-The server also serves 16 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a short instruction file that tells the AI how to do a task well. Claude and Claude Code load a skill automatically when it is relevant to what you ask. Other clients keep using the 11 prompts above, and can read any skill through `resources/list` and `resources/read` on `skill://<name>/SKILL.md`; no scope is required. Must-follow rules stay in the tool descriptions and the server instructions, so a client that never loads a skill still gets them.
+The server also serves 17 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a short instruction file that tells the AI how to do a task well. A client that supports the extension loads a skill when it is relevant to what you ask. Claude Code does not load skills from MCP servers (checked with version 2.1.351): start the prompt of the same name instead, for example `/mcp__<server name>__organize-agents`, which carries the skill's full text. Other clients keep using the 12 prompts above, and can read any skill through `resources/list` and `resources/read` on `skill://<name>/SKILL.md`; no scope is required. Must-follow rules stay in the tool descriptions and the server instructions, so a client that never loads a skill still gets them.
 
 | Skill | Kind | Purpose |
 |-------|------|---------|
@@ -264,6 +265,7 @@ The server also serves 16 skills over the MCP skills extension (`io.modelcontext
 | `agent-health-check` | Workflow | Health overview: status, recent runs, schedules and version changes |
 | `daily-operations-report` | Workflow | Last 24 hours of runs, failures, records, credits and upcoming runs |
 | `space-overview` | Workflow | List a space's agents with status and recent activity |
+| `organize-agents` | Workflow | Put agents into a space, creating it if needed |
 | `run-and-monitor` | Workflow | Start an agent and follow it to completion |
 | `schedule-agent` | Workflow | Review an agent's schedules and set up a new one |
 | `spending-report` | Workflow | Credit balance, monthly spending and recent transactions |

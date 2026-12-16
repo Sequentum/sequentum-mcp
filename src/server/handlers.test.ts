@@ -2054,6 +2054,7 @@ describe("policy wiring", () => {
     for (const domain of ["agents", "runs", "schedules", "spaces", "credits", "files", "Agent Builder"]) {
       expect(SERVER_CAPABILITY_SUMMARY).toContain(domain);
     }
+    expect(SERVER_CAPABILITY_SUMMARY).toMatch(/spaces \(folders of agents\)[^.]*creat[^.]*renam[^.]*mov/);
     // Connectors Directory review criterion: describe what the server does, do not tell
     // the model how to behave. These phrases are the usual tells.
     expect(SERVER_CAPABILITY_SUMMARY).not.toMatch(/\b(you must|you should|always|never|before calling)\b/i);

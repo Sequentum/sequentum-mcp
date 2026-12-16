@@ -297,11 +297,11 @@ List of agents belonging to a specific space (a folder of agents). Shows id, nam
 
 ## Skills
 
-The server also serves 16 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a `SKILL.md` file of instructions that a client can load when a task calls for it. Skill files are listed in `resources/list` as `skill://<name>/SKILL.md`, and `resources/templates/list` includes the template `skill://{+path}`. Any client can read them with `resources/read`; no OAuth scope is required, because a skill is static text and carries no account data.
+The server also serves 17 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a `SKILL.md` file of instructions that a client can load when a task calls for it. Skill files are listed in `resources/list` as `skill://<name>/SKILL.md`, and `resources/templates/list` includes the template `skill://{+path}`. Any client can read them with `resources/read`; no OAuth scope is required, because a skill is static text and carries no account data.
 
 | Kind | Skills |
 |------|--------|
-| Workflow (11) | One per [prompt](./prompts-reference.md), with the same name: `debug-agent`, `compare-runs`, `agent-health-check`, `daily-operations-report`, `space-overview`, `run-and-monitor`, `schedule-agent`, `spending-report`, `cost-analysis`, `build-agent-from-prompt`, `inspect-agent-draft` |
+| Workflow (12) | One per [prompt](./prompts-reference.md), with the same name: `debug-agent`, `compare-runs`, `agent-health-check`, `daily-operations-report`, `space-overview`, `organize-agents`, `run-and-monitor`, `schedule-agent`, `spending-report`, `cost-analysis`, `build-agent-from-prompt`, `inspect-agent-draft` |
 | Reference (5) | Skill-only background knowledge with no prompt: `credit-usage`, `run-inputs`, `run-outcomes`, `run-troubleshooting`, `schedule-editing` |
 
 **Example:** `skill://run-outcomes/SKILL.md`

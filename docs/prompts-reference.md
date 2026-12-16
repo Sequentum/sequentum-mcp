@@ -1,6 +1,6 @@
 # Prompts Reference
 
-The Sequentum MCP Server provides 11 prompts -- reusable instruction templates that guide the AI through common multi-step workflows. Prompts are explicitly invoked by the user or client and orchestrate the server's existing [tools](./tool-reference.md) to complete complex tasks in a single request.
+The Sequentum MCP Server provides 12 prompts -- reusable instruction templates that guide the AI through common multi-step workflows. Prompts are explicitly invoked by the user or client and orchestrate the server's existing [tools](./tool-reference.md) to complete complex tasks in a single request.
 
 > **How prompts work:** Each prompt is generated from the [skill](./resources-reference.md#skills) of the same name. The prompt message is a short preamble that states the arguments you gave, followed by the skill's step-by-step instructions. When invoked, the AI follows these instructions, calling the appropriate tools in order and synthesizing the results into a final response. Clients that support the MCP skills extension can load the same instructions as a skill without invoking the prompt.
 
@@ -15,6 +15,7 @@ The Sequentum MCP Server provides 11 prompts -- reusable instruction templates t
 | [`agent-health-check`](#agent-health-check) | Comprehensive health overview for an agent | `agentName` (required) |
 | [`daily-operations-report`](#daily-operations-report) | Daily ops report across all agents | *(none)* |
 | [`space-overview`](#space-overview) | Overview of all agents in a space (a folder of agents) | `spaceName` (required) |
+| [`organize-agents`](#organize-agents) | Put agents into a space, creating it if needed | `spaceName` (required), `agentNames` (optional) |
 | **Execution** | | |
 | [`run-and-monitor`](#run-and-monitor) | Start an agent and monitor until completion | `agentName` (required) |
 | [`schedule-agent`](#schedule-agent) | Walk through creating a schedule | `agentName` (required), `scheduleDescription` (optional) |
@@ -177,6 +178,39 @@ Space summary for E-Commerce
 
 ---
 
+### organize-agents
+
+Organize agents into a space (a folder of agents): finds the space or creates it, then moves the named agents into it in one call and confirms the result.
+
+#### Arguments
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `spaceName` | string | Yes | The name of the space to put the agents in. It is created if it does not exist. |
+| `agentNames` | string | No | Names (or partial names) of the agents to move, separated by commas. |
+
+#### Workflow
+
+1. Finds the space:
+   - Uses `search_space_by_name`. The search can miss a space whose name differs only in letter case.
+   - If nothing is found, uses `list_spaces` and takes the space whose name matches ignoring letter case.
+   - If there is still no match, uses `create_space`. If the name is already taken, looks the space up in `list_spaces` again, ignoring letter case. If the user is not an organization administrator, says so and stops.
+2. If no agents were named, reports the space and stops, offering to build an agent into it with [`build-agent-from-prompt`](#build-agent-from-prompt) or to move named agents.
+3. Uses `search_agents` for each name. If a name matches several agents or none, asks the user which they meant, in one message, before moving anything.
+4. Moves every agent with one `move_agents_to_space` call (more than 50 agents are split across calls).
+5. Reports the agents under `moved`, `alreadyThere` and `failed` with each reason. The move is all-or-nothing: when `failed` is not empty, nothing moved except the agents listed under `moved`. After a timeout or server error with no lists, repeats the same call once, which is safe.
+6. Uses `get_space_agents` to confirm and show the agents now in the space.
+
+#### Example Invocations
+
+```
+Move Shop prices and Shop stock into the Competitors folder
+Put my price agents in a new Pricing space
+Create a Leads folder
+```
+
+---
+
 ## Execution
 
 ### run-and-monitor
@@ -308,11 +342,11 @@ Build a new web scraping agent from a natural language description using the AI 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `prompt` | string | Yes | What you want to scrape or automate, in your own words. The agent builder infers technical details (pagination, lazy-load, output format, etc.) server-side. Must be 10–5000 characters. |
-| `spaceName` | string | No | Name of the space (a folder of agents) to save the agent to. Resolved to a `spaceId` via `search_space_by_name`. If omitted, the agent is saved to the caller's Personal agents. |
+| `spaceName` | string | No | Name of the space (a folder of agents) to save the agent to. Resolved to a `spaceId`, and created if it does not exist. If omitted, the agent is saved to the caller's Personal agents. |
 
 #### Workflow
 
-1. *(If `spaceName` provided)* Uses `search_space_by_name` to resolve the name to a `spaceId`.
+1. *(If `spaceName` provided)* Resolves the name to a `spaceId` the same way as [`organize-agents`](#organize-agents): `search_space_by_name`, then `list_spaces` ignoring letter case, then `create_space` if the space does not exist.
 2. Uses `start_agent_build` with the given `prompt` (and `spaceId` if resolved). The tool returns within about 45 seconds with a status card and a `sessionId`. While `done` is false, the model tells the user the stage in one line (and shows the rows the first time a card has rows from a test run) and calls `get_agent_build_status` with `waitSeconds: 45`, until `done` is true. The build keeps running even if a call is cut off. The final status is handled as follows:
    - `completed` → agent was saved successfully. Reports `agentId` and `agentName` to the user. Done -- stops polling.
    - `ready` → agent exists but may not be fully saved yet. Reports `agentId` and `agentName`. Stops polling -- no further action required.

@@ -10,7 +10,7 @@ import {
   skillBody,
   type WorkflowSkills,
 } from "./skills.js";
-import { AGENT_BUILD_STATUS_BRANCHES, prompts } from "./prompts.js";
+import { AGENT_BUILD_STATUS_BRANCHES, SPACE_RESOLUTION_STEPS, prompts } from "./prompts.js";
 import { tools } from "./tools.js";
 import {
   ENCRYPTED_INPUT_PARAMETER_NOTE,
@@ -113,7 +113,7 @@ describe("the workflow skills under SKILLS_ROOT", () => {
 
   it("serves one skill per prompt plus the reference skills", () => {
     expect([...names()].sort()).toEqual([...prompts.map((p) => p.name), ...REFERENCE_SKILLS].sort());
-    expect(names()).toHaveLength(16);
+    expect(names()).toHaveLength(17);
   });
 
   /** Every skill folder's raw SKILL.md, frontmatter included: the description is served too. */
@@ -185,6 +185,27 @@ describe("the workflow skills under SKILLS_ROOT", () => {
     expect(body).toContain("keeps running even if a call is cut off");
     expect(body).not.toMatch(/5 minutes|times out|cadence/i);
     expect(body).not.toContain("status=\"processing\"");
+  });
+
+  it("organize-agents resolves the space, asks about ambiguous agents, moves in one call and confirms", () => {
+    const body = skills.bodies.get("organize-agents")!;
+    expect(body).toContain(SPACE_RESOLUTION_STEPS);
+    expect(body).toContain("search_agents");
+    expect(body).toMatch(/matches several agents or none, ask the user/);
+    expect(body).toContain("one move_agents_to_space call");
+    expect(body).toMatch(/nothing moved except the agents listed under moved/);
+    expect(body).toContain("get_space_agents");
+    expect(body).toMatch(/If the user named no agents/);
+    // Space resolution comes before any agent lookup or move.
+    expect(body.indexOf("create_space")).toBeLessThan(body.indexOf("move_agents_to_space"));
+  });
+
+  it("build-agent-from-prompt finds or creates the named space before building, and otherwise saves to Personal", () => {
+    const body = skills.bodies.get("build-agent-from-prompt")!;
+    expect(body).toContain(SPACE_RESOLUTION_STEPS);
+    expect(body).toContain("pass its id as spaceId to start_agent_build");
+    expect(body).toContain("saved to the caller's Personal agents");
+    expect(body.indexOf("create_space")).toBeLessThan(body.indexOf("Use start_agent_build"));
   });
 
   it("schedule-agent asks for the timing it was not given and updates rather than duplicates", () => {
