@@ -72,7 +72,7 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
   });
 
   // Body: { token }. The fake then answers that token as a user who is not an organization
-  // administrator, where an endpoint checks (POST /api/v1/spaces).
+  // administrator, where an endpoint checks (POST /api/v1/spaces, PUT /api/v1/spaces/{id}/name).
   app.post("/__e2e/non-admin", (req, res) => {
     const { token } = (req.body ?? {}) as { token?: unknown };
     if (typeof token !== "string" || !token) {
@@ -100,7 +100,8 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
       res.status(401).set("WWW-Authenticate", challenge).end();
       return;
     }
-    // The routes that answer per caller (POST /api/v1/spaces) read the token from here.
+    // The routes that answer per caller (POST /api/v1/spaces, PUT /api/v1/spaces/{id}/name) read
+    // the token from here.
     res.locals.token = token;
     next();
   });
