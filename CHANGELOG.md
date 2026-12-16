@@ -54,6 +54,18 @@
   `Command Templates` system spaces are refused with the Control Center's message. Renaming a space
   to its current name changes nothing. Needs the `spaces:write` scope and a Control Center that
   serves `PUT /api/v1/spaces/{spaceId}/name`.
+- **`move_agents_to_space` moves 1 to 50 agents into a space in one call.** Each agent keeps its
+  id, runs, schedules and files, and takes the space's permissions. Every agent is checked
+  first: if any cannot be moved (not found, not an agent, no delete access on its current space,
+  or a name already used in the space or the batch), nothing moves and the tool error lists each
+  one with the reason. The result carries `moved`, `alreadyThere` and `failed` as structured
+  content and is an error whenever `failed` is not empty. If moving an agent's files fails after
+  others have moved, those others stay moved and are listed under `moved`. A repeat lists every
+  agent under `alreadyThere`. A timeout, server error or busy reply carries no lists and some agents
+  may have moved, so the description tells the model to repeat the call and report its lists. A
+  destination without write access is refused with the Control Center's reason.
+  Needs the `spaces:write` scope and a Control Center that serves
+  `POST /api/v1/spaces/{spaceId}/agents/move`.
 - **`/health` reports whether MCP Tasks are on** (`"tasks": true` or `false`), and the startup log
   line says `tasks=enabled` or `tasks=disabled`, so a deployment's `MCP_TASKS_ENABLED` setting can be
   checked with one request.

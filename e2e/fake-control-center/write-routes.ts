@@ -1,15 +1,20 @@
 /**
  * The fake Control Center's state-changing V1 endpoints: those behind the destructive tools
- * (TOOL_CONFIRMATIONS in src/server/confirmations.ts), the space create and the space rename.
+ * (TOOL_CONFIRMATIONS in src/server/confirmations.ts), the space create and rename, and the
+ * agent move into a space.
  * Each changes the mutable state, so a test can confirm through a read tool that the change
  * happened, or that it did not.
  */
 import type { Express } from "express";
 import { space } from "../../tests/output-schemas/fixtures.js";
-import type { FakeState } from "./state.js";
+import type { FakeState, Row } from "./state.js";
 
 /** RUN_STATUS_CODES: 8 Stopped. */
 const STOPPED = 8;
+
+/** CONFIG_TYPE_CODES: 1 Agent; the others are refused by a move, each with its own wording. */
+const AGENT = 1;
+const NOT_AN_AGENT: Record<number, string> = { 2: "a shared file", 3: "a template", 4: "a Command" };
 
 export function registerWriteRoutes(app: Express, state: FakeState): void {
   app.post("/api/v1/agent/:agentId/run/:runId/kill", (req, res) => {
@@ -94,5 +99,73 @@ export function registerWriteRoutes(app: Express, state: FakeState): void {
     }
     target.name = name;
     res.json(target);
+  });
+
+  // ApiSpaceController.MoveAgents, the checks the e2e suite needs: the id count, the space, write
+  // access (a non-admin token stands for a user without it), then every agent before anything
+  // moves. The delete-access and template-secret checks are the Control Center's and not
+  // reproduced here.
+  app.post("/api/v1/spaces/:spaceId/agents/move", (req, res) => {
+    const requested = (req.body as { AgentIds?: unknown } | undefined)?.AgentIds;
+    const agentIds = Array.isArray(requested) ? [...new Set(requested.map(Number))] : [];
+    if (agentIds.length < 1 || agentIds.length > 50) {
+      res.status(400).json({
+        statusCode: 400,
+        statusDescription: "BadRequest",
+        message: "agentIds must hold between 1 and 50 agent ids.",
+      });
+      return;
+    }
+    const space = state.spaces.find((s) => s.id === Number(req.params.spaceId));
+    if (!space) {
+      res.status(404).json({ message: "space not found" });
+      return;
+    }
+    if (state.nonAdmins.has(res.locals.token as string)) {
+      res.status(403).json({
+        statusCode: 403,
+        statusDescription: "Forbidden",
+        message: "You don't have permission to move agents to this space.",
+      });
+      return;
+    }
+
+    const named = (a: Row) => ({ agentId: Number(a.id), name: a.name as string });
+    const reply = {
+      spaceId: Number(space.id),
+      spaceName: String(space.name),
+      moved: [] as Array<{ agentId: number; name: string }>,
+      alreadyThere: [] as Array<{ agentId: number; name: string }>,
+      failed: [] as Array<{ agentId: number; name: string | null; error: string }>,
+    };
+    const moving: Row[] = [];
+    const namesInSpace = new Set(
+      state.agents.filter((a) => a.spaceId === space.id).map((a) => String(a.name).toLowerCase())
+    );
+    for (const agentId of agentIds) {
+      const agent = state.agents.find((a) => a.id === agentId);
+      if (!agent) {
+        reply.failed.push({ agentId, name: null, error: "Agent not found" });
+      } else if (agent.configType !== AGENT) {
+        const kind = NOT_AN_AGENT[Number(agent.configType)] ?? "a config";
+        reply.failed.push({ ...named(agent), error: `Only agents can be moved, and this is ${kind}.` });
+      } else if (agent.spaceId === space.id) {
+        reply.alreadyThere.push(named(agent));
+      } else if (namesInSpace.has(String(agent.name).toLowerCase())) {
+        reply.failed.push({ ...named(agent), error: "An agent with this name is already in the space." });
+      } else {
+        namesInSpace.add(String(agent.name).toLowerCase());
+        moving.push(agent);
+      }
+    }
+    if (reply.failed.length > 0) {
+      res.status(400).json(reply);
+      return;
+    }
+    for (const agent of moving) {
+      agent.spaceId = space.id;
+      reply.moved.push(named(agent));
+    }
+    res.json(reply);
   });
 }

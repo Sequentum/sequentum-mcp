@@ -727,6 +727,27 @@
     }
   },
   {
+    "name": "move_agents_to_space",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "agentIds",
+        "spaceId"
+      ],
+      "properties": {
+        "agentIds": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "spaceId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
     "name": "rename_space",
     "inputSchema": {
       "type": "object",

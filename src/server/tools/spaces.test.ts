@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SequentumApiClient } from "../../api/api-client.js";
-import { ApiRequestError } from "../../api/types.js";
+import { ApiRequestError, type MoveAgentsResult } from "../../api/types.js";
 import { space } from "../../../tests/output-schemas/fixtures.js";
 import { spaceToolHandlers } from "./spaces.js";
 import type { ToolDeps } from "./types.js";
@@ -138,5 +138,110 @@ describe("rename_space", () => {
     ["a 404", new ApiRequestError(404, "Not Found", "Space not found", "/api/v1/spaces/950/name")],
   ])("rethrows %s unchanged", async (_label, error) => {
     await expect(rename_space({ spaceId: 950, name: "Leads" }, rejecting(error))).rejects.toBe(error);
+  });
+});
+
+describe("move_agents_to_space", () => {
+  const move = (args: Record<string, unknown>, moveAgentsToSpace: ReturnType<typeof vi.fn>) =>
+    spaceToolHandlers.move_agents_to_space(args, depsWithApi({ moveAgentsToSpace }));
+  const reply = (o: Partial<MoveAgentsResult> = {}): MoveAgentsResult => ({
+    spaceId: 1, spaceName: "Shared", moved: [], alreadyThere: [], failed: [], ...o,
+  });
+  const textOf = (result: { content: Array<{ type: string; text?: string }> }) => result.content[0].text ?? "";
+
+  it("returns the reply as structured content when every agent moved", async () => {
+    const done = reply({ moved: [{ agentId: 101, name: "Shop prices" }, { agentId: 103, name: "Price watch" }] });
+    const client = vi.fn().mockResolvedValue(done);
+    const result = await move({ spaceId: 1, agentIds: [101, 103] }, client);
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toEqual(done);
+    expect(client).toHaveBeenCalledWith(1, [101, 103]);
+  });
+
+  it("marks a 400 reply with failures as an error and explains each failure", async () => {
+    const refused = reply({
+      failed: [
+        { agentId: 102, name: "News headlines", error: "Only agents can be moved, and this is a shared file." },
+        { agentId: 999, name: null, error: "Agent not found" },
+      ],
+    });
+    const result = await move({ spaceId: 1, agentIds: [101, 102, 999] }, vi.fn().mockResolvedValue(refused));
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toEqual(refused);
+    const text = textOf(result);
+    expect(text).toContain('Not every agent moved into space "Shared" (id 1).');
+    expect(text).toContain("Moved: none");
+    expect(text).toContain("- News headlines (id 102): Only agents can be moved, and this is a shared file.");
+    expect(text).toContain("- agent 999: Agent not found");
+    expect(text).not.toContain("null (");
+    expect(text).not.toContain("Already in the space");
+  });
+
+  it("marks a 200 reply with a failure as an error and still names the moved agents", async () => {
+    const partial = reply({
+      moved: [{ agentId: 101, name: "Shop prices" }],
+      failed: [{ agentId: 103, name: "Price watch", error: "The agent's files could not be moved." }],
+    });
+    const result = await move({ spaceId: 1, agentIds: [101, 103] }, vi.fn().mockResolvedValue(partial));
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("Moved: Shop prices (id 101)");
+    expect((result.structuredContent as MoveAgentsResult).moved).toHaveLength(1);
+  });
+
+  it("lists agents already in the space", async () => {
+    const mixed = reply({
+      alreadyThere: [{ agentId: 101, name: "Shop prices" }],
+      failed: [{ agentId: 999, name: null, error: "Agent not found" }],
+    });
+    const result = await move({ spaceId: 1, agentIds: [101, 999] }, vi.fn().mockResolvedValue(mixed));
+    expect(textOf(result)).toContain("Already in the space: Shop prices (id 101)");
+  });
+
+  it("passes the Control Center's 403 reason through", async () => {
+    const error = new ApiRequestError(
+      403, "Forbidden", "You don't have permission to move agents to this space.", "/api/v1/spaces/1/agents/move"
+    );
+    const result = await move({ spaceId: 1, agentIds: [101] }, vi.fn().mockRejectedValue(error));
+    expect(result).toEqual({
+      isError: true,
+      content: [{ type: "text", text: "Access Denied: You don't have permission to move agents to this space." }],
+    });
+  });
+
+  it("rethrows an insufficient-scope 403", async () => {
+    const error = new ApiRequestError(403, "Forbidden", "Insufficient scope", "/api/v1/spaces/1/agents/move", {
+      errorCode: "insufficient_scope",
+    });
+    await expect(move({ spaceId: 1, agentIds: [101] }, vi.fn().mockRejectedValue(error))).rejects.toBe(error);
+  });
+
+  it.each([404, 409])("rethrows a %i unchanged", async (status) => {
+    const error = new ApiRequestError(status, "x", "The agent's files are busy, try again.", "/api/v1/spaces/1/agents/move");
+    await expect(move({ spaceId: 1, agentIds: [101] }, vi.fn().mockRejectedValue(error))).rejects.toBe(error);
+  });
+
+  const fiftyOne = Array.from({ length: 51 }, (_, i) => i + 1);
+  it.each([
+    ["agentIds missing", { spaceId: 1 }, "agentIds"],
+    ["agentIds empty", { spaceId: 1, agentIds: [] }, "agentIds"],
+    ["agentIds a string", { spaceId: 1, agentIds: "101" }, "agentIds"],
+    ["an id of 0", { spaceId: 1, agentIds: [101, 0] }, "agentIds"],
+    ["a fractional id", { spaceId: 1, agentIds: [1.5] }, "agentIds"],
+    ["a string id", { spaceId: 1, agentIds: ["101"] }, "agentIds"],
+    ["51 distinct ids", { spaceId: 1, agentIds: fiftyOne }, "agentIds"],
+    ["spaceId 0", { spaceId: 0, agentIds: [101] }, "spaceId"],
+    ["spaceId fractional", { spaceId: 1.5, agentIds: [101] }, "spaceId"],
+    ["spaceId missing", { agentIds: [101] }, "spaceId"],
+  ])("rejects %s before calling the API, naming the parameter", async (_label, args, field) => {
+    const client = vi.fn();
+    await expect(move(args, client)).rejects.toThrow(field);
+    expect(client).not.toHaveBeenCalled();
+  });
+
+  it("accepts 50 distinct ids with repeats and sends them unchanged", async () => {
+    const ids = [...Array.from({ length: 50 }, (_, i) => i + 1), 1, 2];
+    const client = vi.fn().mockResolvedValue(reply());
+    await move({ spaceId: 1, agentIds: ids }, client);
+    expect(client).toHaveBeenCalledWith(1, ids);
   });
 });

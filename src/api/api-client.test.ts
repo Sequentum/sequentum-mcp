@@ -1037,6 +1037,27 @@ describe("SequentumApiClient", () => {
       expect(ctx.mutated).toBeUndefined();
       expect(ctx.revoked).toEqual({ description: null });
     });
+
+    it("counts a move's passed-through 400 as unchanged", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            spaceId: 945,
+            spaceName: "Production",
+            moved: [],
+            alreadyThere: [],
+            failed: [{ agentId: 999, name: null, error: "Agent not found" }],
+          }),
+          { status: 400, headers: { "content-type": "application/json" } }
+        )
+      );
+      const ctx: UpstreamAuthContext = { tokenType: "authorization_code", origin: "http://x", onRevoked: () => {} };
+
+      await runWithUpstreamAuth(ctx, () => client.moveAgentsToSpace(945, [999]));
+
+      expect(ctx.pendingMutations).toBe(0);
+      expect(ctx.mutated).toBeUndefined();
+    });
   });
 
   describe("timeout handling", () => {
@@ -2320,6 +2341,84 @@ describe("SequentumApiClient", () => {
       } as Response);
 
       const error = await client.renameSpace(950, "Leads").catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiRequestError);
+      expect((error as ApiRequestError).statusCode).toBe(503);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("moveAgentsToSpace", () => {
+    const jsonResponse = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    const failedReply = {
+      spaceId: 945,
+      spaceName: "Production",
+      moved: [],
+      alreadyThere: [],
+      failed: [{ agentId: 999, name: null, error: "Agent not found" }],
+    };
+
+    it("POSTs { AgentIds } to /api/v1/spaces/{id}/agents/move and returns the 200 reply", async () => {
+      const reply = {
+        spaceId: 945,
+        spaceName: "Production",
+        moved: [{ agentId: 101, name: "Shop prices" }],
+        alreadyThere: [{ agentId: 102, name: "News headlines" }],
+        failed: [],
+      };
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, reply));
+
+      const result = await client.moveAgentsToSpace(945, [101, 102]);
+
+      const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://api.example.com/api/v1/spaces/945/agents/move");
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(init.body as string)).toEqual({ AgentIds: [101, 102] });
+      expect(result).toEqual(reply);
+    });
+
+    it("returns the 400 reply when it lists failed agents", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(400, failedReply));
+      await expect(client.moveAgentsToSpace(945, [999])).resolves.toEqual(failedReply);
+    });
+
+    it("throws the Control Center's message for a 400 without a failed list", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        jsonResponse(400, {
+          statusCode: 400,
+          statusDescription: "BadRequest",
+          message: "agentIds must hold between 1 and 50 agent ids.",
+        })
+      );
+      const error = await client.moveAgentsToSpace(945, [101]).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiRequestError);
+      expect((error as ApiRequestError).statusCode).toBe(400);
+      expect((error as ApiRequestError).message).toBe("agentIds must hold between 1 and 50 agent ids.");
+    });
+
+    it("throws for a 400 validation problem", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        jsonResponse(400, { title: "One or more validation errors occurred.", errors: { agentIds: ["bad"] } })
+      );
+      const error = await client.moveAgentsToSpace(945, [101]).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiRequestError);
+      expect((error as ApiRequestError).statusCode).toBe(400);
+    });
+
+    it.each([403, 404, 409])("throws for %i", async (status) => {
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(status, { message: "refused" }));
+      const error = await client.moveAgentsToSpace(945, [101]).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiRequestError);
+      expect((error as ApiRequestError).statusCode).toBe(status);
+    });
+
+    it("is not retried on 503", async () => {
+      client = authedClient(mockBaseUrl, 30000, 3);
+      (client as any).baseDelayMs = 0;
+      (client as any).maxDelayMs = 0;
+      vi.mocked(fetch).mockImplementation(async () => new Response("", { status: 503 }));
+
+      const error = await client.moveAgentsToSpace(945, [101]).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(ApiRequestError);
       expect((error as ApiRequestError).statusCode).toBe(503);
       expect(fetch).toHaveBeenCalledTimes(1);
