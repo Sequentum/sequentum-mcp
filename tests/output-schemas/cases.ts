@@ -69,6 +69,7 @@ export const CASES: ToolCase[] = [
   { id: "get_space_agents_prod", tool: "get_space_agents", args: { spaceId: 945 }, api: { getSpaceAgents: [withoutKeys(spaceAgent(), SPACE_AGENT_QA_ONLY)] } },
   { id: "get_space_agent_count", tool: "get_space_agent_count", args: { spaceId: 945 }, api: { getSpaceAgentCount: { totalCount: 4 } } },
   { id: "create_space", tool: "create_space", args: { name: "Market prices" }, api: { createSpace: space({ name: "Market prices", isDefaultAccess: true, access: [] }) } },
+  { id: "move_agents_to_space", tool: "move_agents_to_space", args: { spaceId: 1, agentIds: [101] }, api: { moveAgentsToSpace: { spaceId: 1, spaceName: "Shared", moved: [{ agentId: 101, name: "Shop prices" }], alreadyThere: [], failed: [] } } },
   { id: "run_space_agents", tool: "run_space_agents", args: { spaceId: 945 }, api: { runSpaceAgents: SPACE_RUN_RESULT }, expectedStructured: SPACE_RUN_RESULT },
 
   // Billing

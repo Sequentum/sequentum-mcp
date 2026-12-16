@@ -13,6 +13,7 @@ import { agentApi, agentRun, schedule, space, spaceAgent } from "../../tests/out
 export const IDS = {
   agent: 101,
   secondAgent: 102,
+  thirdAgent: 103,
   finishedRun: 9001,
   runningRun: 9002,
   schedule: 3001,
@@ -30,6 +31,7 @@ export const AGENTS = [
     lastActivity: null,
     configType: 2,
   }),
+  agentApi({ id: IDS.thirdAgent, name: "Price watch", description: "Watches prices", lastActivity: null }),
 ];
 
 /** Run 9001 finished (status 7, Failed); run 9002 is still running (status 1). */

@@ -1,5 +1,6 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ERAS, connectClient, fakeCc, proxyLog, token } from "./helpers.js";
+import { IDS } from "./fake-control-center/fixtures.js";
 
 beforeAll(async () => {
   await fakeCc.reset();
@@ -49,6 +50,109 @@ describe.each(ERAS)("create_space on %s", (era) => {
       const result = await client.callTool({ name: "create_space", arguments: { name: `Sales ${era}` } });
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe("Access Denied: Only organization administrators can create spaces");
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+interface MoveReply {
+  spaceId: number;
+  spaceName: string;
+  moved: Array<{ agentId: number }>;
+  alreadyThere: Array<{ agentId: number }>;
+  failed: Array<{ agentId: number; error: string }>;
+}
+
+/** Space 1 ("Shared") holds no fixture agent; agents 101 and 103 start in space 945. */
+const SHARED = 1;
+const ids = (agents: Array<{ agentId: number }>) => agents.map((a) => a.agentId);
+
+describe.each(ERAS)("move_agents_to_space on %s", (era) => {
+  beforeEach(async () => {
+    await fakeCc.reset();
+  });
+
+  const spaceOf = async (client: Awaited<ReturnType<typeof connectClient>>, agentId: number) => {
+    const result = await client.callTool({ name: "get_agent", arguments: { agentId } });
+    return (JSON.parse(textOf(result)) as { spaceId: number }).spaceId;
+  };
+
+  it("moves agents into the space, and get_agent shows the new spaceId", async () => {
+    const client = await connectClient({ era });
+    try {
+      const result = await client.callTool({
+        name: "move_agents_to_space",
+        arguments: { spaceId: SHARED, agentIds: [IDS.agent, IDS.thirdAgent] },
+      });
+      expect(result.isError, textOf(result)).toBeFalsy();
+      const reply = result.structuredContent as unknown as MoveReply;
+      expect(ids(reply.moved)).toEqual([IDS.agent, IDS.thirdAgent]);
+      expect(reply.failed).toEqual([]);
+      expect(await spaceOf(client, IDS.agent)).toBe(SHARED);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("a repeat call lists every agent under alreadyThere", async () => {
+    const client = await connectClient({ era });
+    try {
+      const args = { spaceId: SHARED, agentIds: [IDS.agent] };
+      await client.callTool({ name: "move_agents_to_space", arguments: args });
+      const again = await client.callTool({ name: "move_agents_to_space", arguments: args });
+      expect(again.isError, textOf(again)).toBeFalsy();
+      const reply = again.structuredContent as unknown as MoveReply;
+      expect(reply.moved).toEqual([]);
+      expect(ids(reply.alreadyThere)).toEqual([IDS.agent]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("moves nothing when one agent fails, and names it", async () => {
+    const client = await connectClient({ era });
+    try {
+      const result = await client.callTool({
+        name: "move_agents_to_space",
+        arguments: { spaceId: SHARED, agentIds: [IDS.agent, IDS.secondAgent, 999] },
+      });
+      expect(result.isError).toBe(true);
+      const reply = result.structuredContent as unknown as MoveReply;
+      expect(ids(reply.failed)).toEqual([IDS.secondAgent, 999]);
+      expect(reply.moved).toEqual([]);
+      expect(textOf(result)).toContain(`News headlines (id ${IDS.secondAgent})`);
+      expect(textOf(result)).toContain("agent 999: Agent not found");
+      expect(await spaceOf(client, IDS.agent)).toBe(IDS.space);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("passes the Control Center's reason through for a space without write access", async () => {
+    const noWrite = token();
+    await fakeCc.nonAdmin(noWrite);
+    const client = await connectClient({ era, token: noWrite });
+    try {
+      const result = await client.callTool({
+        name: "move_agents_to_space",
+        arguments: { spaceId: SHARED, agentIds: [IDS.agent] },
+      });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe("Access Denied: You don't have permission to move agents to this space.");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("reports an unknown space", async () => {
+    const client = await connectClient({ era });
+    try {
+      const result = await client.callTool({
+        name: "move_agents_to_space",
+        arguments: { spaceId: 4242, agentIds: [IDS.agent] },
+      });
+      expect(result.isError).toBe(true);
     } finally {
       await client.close();
     }

@@ -1,6 +1,6 @@
 # Tool Reference
 
-The Sequentum MCP Server provides 44 tools across 9 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
+The Sequentum MCP Server provides 45 tools across 9 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
 
 > **Pagination:** Tools that return lists (`list_agents`, `get_agent_runs`, `get_credit_history`, `get_agents_usage`, `get_agent_runs_cost`) support pagination via `pageIndex` (1-based) and `recordsPerPage`. When the result is paginated, the response includes the total count so you know if more pages are available.
 
@@ -51,6 +51,7 @@ The Sequentum MCP Server provides 44 tools across 9 categories for managing web 
 | [`get_space_agent_count`](#get_space_agent_count) | Get the number of agents in a space |
 | [`search_space_by_name`](#search_space_by_name) | Find a space by name |
 | [`create_space`](#create_space) | Create a space (organization administrators only) |
+| [`move_agents_to_space`](#move_agents_to_space) | Move 1 to 50 agents into a space |
 | [`run_space_agents`](#run_space_agents) | Start all agents in a space (batch) |
 | **Analytics & Diagnostics** | |
 | [`get_runs_summary`](#get_runs_summary) | Get aggregate run statistics for a date range |
@@ -1160,6 +1161,58 @@ The new space with `id`, `name`, `organizationId`, `created` and, where availabl
 ```
 Create a space called Competitors
 Make a Sales folder and build an agent in it
+```
+
+---
+
+### move_agents_to_space
+
+Move 1 to 50 existing agents into a space in one call. Each agent keeps its id, runs, schedules and files, and takes the space's permissions. Only agents can be moved, not Commands, templates or shared files, and agents cannot be moved back to Personal.
+
+Every agent is checked before anything moves: if any agent cannot be moved, nothing moves and the result lists each failing agent with the reason. A repeat call is safe: agents already in the space are listed under `alreadyThere`.
+
+Needs write access to the destination space and delete access on each agent's current space. Requires the `spaces:write` scope.
+
+#### Parameters
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `spaceId` | number | Yes | The ID of the destination space. Get this from `list_spaces` or `search_space_by_name`. |
+| `agentIds` | integer[] | Yes | The IDs of the agents to move: 1 to 50 distinct ids. Repeated ids are allowed and count once. |
+
+#### Returns
+
+`spaceId`, `spaceName`, and three lists: `moved` and `alreadyThere` (each `agentId`, `name`) and `failed` (`agentId`, `name`, `error`; `name` is `null` when the agent was not found). The result is a tool error whenever `failed` is not empty.
+
+When `failed` is not empty, the text reads:
+
+```
+Not every agent moved into space "Competitors" (id 950).
+Moved: none
+Already in the space: Shop prices (id 101)
+Not moved:
+- News headlines (id 102): Only agents can be moved, and this is a shared file.
+- agent 999: Agent not found
+
+{ ...the same reply as JSON... }
+```
+
+#### Errors
+
+| Condition | What happens |
+|-----------|-------------|
+| Any agent unknown, not an agent, without delete access on its current space, or with a name already used in the space or in the batch | Nothing moves; a tool error listing every failing agent with the reason (above) |
+| An agent's files failed to move after others had moved | The agents that moved are under `moved`; the one that didn't is under `failed`; a tool error |
+| No write access to the destination | `Access Denied: You don't have permission to move agents to this space.` |
+| Destination not found or not visible | The Control Center's 404 |
+| An agent's files are busy | The Control Center's 409 message: try again |
+| `agentIds` missing, empty, not whole numbers of at least 1, or more than 50 distinct ids; `spaceId` missing or below 1 | A tool error naming the parameter, before the Control Center is called |
+
+#### Example Prompts
+
+```
+Move Shop prices into the Competitors folder
+Put these three agents in the Sales space
 ```
 
 ---

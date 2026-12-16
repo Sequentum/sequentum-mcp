@@ -1,11 +1,11 @@
 /**
  * Space tool handlers: list/inspect spaces, list agents in a space, search
- * spaces by name, create a space, and run all agents in a space.
+ * spaces by name, create a space, move agents into a space, and run all agents in a space.
  */
-import { ApiRequestError } from "../../api/types.js";
-import type { ToolHandler } from "./types.js";
+import { ApiRequestError, type MoveAgentsResult, type MovedAgent } from "../../api/types.js";
+import type { CallToolResult, ToolHandler } from "./types.js";
 import { structuredResult, withStructured } from "./types.js";
-import { validateJsonString, validateNumber, validateString } from "../../utils/validation.js";
+import { validateIdList, validateJsonString, validateNumber, validateString } from "../../utils/validation.js";
 
 const list_spaces: ToolHandler = async (_args, { apiClient }) => {
   const spaces = await apiClient.getAllSpaces();
@@ -58,18 +58,55 @@ function forbiddenReason(error: unknown): string | null {
   return message;
 }
 
-const create_space: ToolHandler = async (args, { apiClient }) => {
-  const name = validateString(args, "name")!;
+/**
+ * Runs a space write, passing a non-scope 403's Control Center reason through as the tool
+ * error. formatToolError replaces every non-scope 403 with a generic line, for every tool;
+ * for the space writes the reason ("Only organization administrators can create spaces",
+ * "You don't have permission to move agents to this space.") is what the caller needs. Drop
+ * this once 403 reasons pass through for all tools.
+ */
+async function withForbiddenReason(write: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
-    return structuredResult(await apiClient.createSpace(name));
+    return await write();
   } catch (error) {
-    // formatToolError replaces every non-scope 403 with a generic line, for every tool. Here
-    // the reason ("Only organization administrators can create spaces") is what the caller
-    // needs, so it is passed through; drop this once 403 reasons pass through for all tools.
     const reason = forbiddenReason(error);
     if (reason === null) throw error;
     return { content: [{ type: "text", text: `Access Denied: ${reason}` }], isError: true };
   }
+}
+
+const create_space: ToolHandler = async (args, { apiClient }) => {
+  const name = validateString(args, "name")!;
+  return withForbiddenReason(async () => structuredResult(await apiClient.createSpace(name)));
+};
+
+/** The Control Center's per-call ceiling on distinct agent ids. */
+const MAX_AGENTS_PER_MOVE = 50;
+
+const agentLabel = (agent: MovedAgent): string =>
+  agent.name === null ? `agent ${agent.agentId}` : `${agent.name} (id ${agent.agentId})`;
+
+/** The text of a move that left agents behind: what moved, what was already there, and why the rest did not. */
+function moveFailureText(reply: MoveAgentsResult): string {
+  const lines = [
+    `Not every agent moved into space "${reply.spaceName}" (id ${reply.spaceId}).`,
+    `Moved: ${reply.moved.length ? reply.moved.map(agentLabel).join(", ") : "none"}`,
+  ];
+  if (reply.alreadyThere.length) {
+    lines.push(`Already in the space: ${reply.alreadyThere.map(agentLabel).join(", ")}`);
+  }
+  lines.push("Not moved:", ...reply.failed.map((f) => `- ${agentLabel(f)}: ${f.error}`));
+  return `${lines.join("\n")}\n\n${JSON.stringify(reply, null, 2)}`;
+}
+
+const move_agents_to_space: ToolHandler = async (args, { apiClient }) => {
+  const spaceId = validateNumber(args, "spaceId", { min: 1, integer: true })!;
+  const agentIds = validateIdList(args, "agentIds", { min: 1, max: MAX_AGENTS_PER_MOVE });
+  return withForbiddenReason(async () => {
+    const reply = await apiClient.moveAgentsToSpace(spaceId, agentIds);
+    if (reply.failed.length === 0) return structuredResult(reply);
+    return withStructured({ content: [{ type: "text", text: moveFailureText(reply) }], isError: true }, reply);
+  });
 };
 
 const run_space_agents: ToolHandler = async (args, { apiClient }) => {
@@ -90,5 +127,6 @@ export const spaceToolHandlers: Record<string, ToolHandler> = {
   get_space_agent_count,
   search_space_by_name,
   create_space,
+  move_agents_to_space,
   run_space_agents,
 };
