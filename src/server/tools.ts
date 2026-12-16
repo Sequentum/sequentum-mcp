@@ -1123,14 +1123,15 @@ export const tools: Tool[] = [
     description:
       "Move 1 to 50 existing agents into a space (a folder of agents) in one call. " +
       "Each agent keeps its id, runs, schedules and files, and takes the space's permissions. " +
-      "Only agents can be moved, not Commands or templates, and agents cannot be moved back to Personal. " +
+      "Only agents can be moved, not Commands, templates or shared files, and agents cannot be moved back to Personal. " +
       "Every agent is checked first: if any cannot be moved, nothing moves and the result lists each one with the reason. " +
       "Needs write access to the destination space and delete access on each agent's current space. " +
       "Safe to repeat: agents already in the space are listed under alreadyThere. " +
       "Answers: 'Move Shop prices into the Competitors folder', 'Put these three agents in the Sales space'. " +
       "Returns: spaceId, spaceName, and the lists moved, alreadyThere and failed (agentId, name, error); " +
       "the result is an error when failed is not empty, and agents listed under moved did move, even when the result is an error. " +
-      "NEXT STEP: Call get_space_agents on the space to confirm.",
+      "A timeout, server error or busy reply carries no lists and some agents may have moved: repeat the same call, which is safe, and report its lists. " +
+      "NEXT STEP: Tell the user which agents moved, which were already there, and which failed and why.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -1151,7 +1152,7 @@ export const tools: Tool[] = [
     annotations: {
       title: "Move Agents to Space",
       readOnlyHint: false,
-      // Reversible: agents keep their ids and can be moved again; nothing is removed.
+      // Not destructive: agents keep their ids and can be moved to another space; nothing is removed.
       destructiveHint: false,
       // A repeat lists every agent under alreadyThere and changes nothing.
       idempotentHint: true,

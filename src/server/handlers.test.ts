@@ -2084,6 +2084,18 @@ describe("policy wiring", () => {
     expect(tool!.description).toContain("agents listed under moved did move, even when the result is an error");
   });
 
+  it("move_agents_to_space description says a server error or timeout may leave some agents moved", () => {
+    // A relocation that throws after other agents moved answers 500, and a slow batch can pass the
+    // client's timeout; neither carries the lists, so "nothing moves" must not be the model's
+    // reading. The repeat's own lists are the answer: get_space_agents can read the move half done
+    // and leaves out archived agents, which a move does move.
+    const tool = tools.find((t) => t.name === "move_agents_to_space");
+    expect(tool!.description).toContain(
+      "A timeout, server error or busy reply carries no lists and some agents may have moved: repeat the same call, which is safe, and report its lists."
+    );
+    expect(tool!.description).not.toContain("get_space_agents");
+  });
+
   it("start_agent_build description contains PROMPT_HANDLING_POLICY", () => {
     const tool = tools.find((t) => t.name === "start_agent_build");
     expect(tool, "start_agent_build tool not found").toBeDefined();

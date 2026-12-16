@@ -222,18 +222,19 @@ describe("move_agents_to_space", () => {
 
   const fiftyOne = Array.from({ length: 51 }, (_, i) => i + 1);
   it.each([
-    ["agentIds missing", { spaceId: 1 }],
-    ["agentIds empty", { spaceId: 1, agentIds: [] }],
-    ["agentIds a string", { spaceId: 1, agentIds: "101" }],
-    ["an id of 0", { spaceId: 1, agentIds: [101, 0] }],
-    ["a fractional id", { spaceId: 1, agentIds: [1.5] }],
-    ["a string id", { spaceId: 1, agentIds: ["101"] }],
-    ["51 distinct ids", { spaceId: 1, agentIds: fiftyOne }],
-    ["spaceId 0", { spaceId: 0, agentIds: [101] }],
-    ["spaceId missing", { agentIds: [101] }],
-  ])("rejects %s before calling the API", async (_label, args) => {
+    ["agentIds missing", { spaceId: 1 }, "agentIds"],
+    ["agentIds empty", { spaceId: 1, agentIds: [] }, "agentIds"],
+    ["agentIds a string", { spaceId: 1, agentIds: "101" }, "agentIds"],
+    ["an id of 0", { spaceId: 1, agentIds: [101, 0] }, "agentIds"],
+    ["a fractional id", { spaceId: 1, agentIds: [1.5] }, "agentIds"],
+    ["a string id", { spaceId: 1, agentIds: ["101"] }, "agentIds"],
+    ["51 distinct ids", { spaceId: 1, agentIds: fiftyOne }, "agentIds"],
+    ["spaceId 0", { spaceId: 0, agentIds: [101] }, "spaceId"],
+    ["spaceId fractional", { spaceId: 1.5, agentIds: [101] }, "spaceId"],
+    ["spaceId missing", { agentIds: [101] }, "spaceId"],
+  ])("rejects %s before calling the API, naming the parameter", async (_label, args, field) => {
     const client = vi.fn();
-    await expect(move(args, client)).rejects.toThrow();
+    await expect(move(args, client)).rejects.toThrow(field);
     expect(client).not.toHaveBeenCalled();
   });
 

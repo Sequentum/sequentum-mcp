@@ -62,10 +62,10 @@ function forbiddenReason(error: unknown): string | null {
 /**
  * Runs a space write and returns its result (through `toResult`, by default as structured
  * content), or the Control Center's own reason for a non-scope 403 as an "Access Denied" tool
- * error. formatToolError replaces every non-scope
- * 403 with a generic line, for every tool. For the space writes the reason ("Only
- * organization administrators can create spaces") is what the caller needs, so it is passed
- * through; drop this once 403 reasons pass through for all tools.
+ * error. formatToolError replaces every non-scope 403 with a generic line, for every tool. For
+ * the space writes the reason ("Only organization administrators can create spaces") is what
+ * the caller needs, so it is passed through; drop this once 403 reasons pass through for all
+ * tools.
  */
 async function withForbiddenReason<T>(
   call: () => Promise<T>,

@@ -589,9 +589,7 @@ export interface MovedAgent {
 }
 
 /** An agent a move did not move, with the Control Center's reason. `name` is null when it was not found. */
-export interface FailedAgent {
-  agentId: number;
-  name: string | null;
+export interface FailedAgent extends MovedAgent {
   error: string;
 }
 

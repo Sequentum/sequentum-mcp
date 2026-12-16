@@ -261,9 +261,9 @@ export class SequentumApiClient {
    *
    * @param endpoint - API path (e.g. "/api/v1/agent/all")
    * @param options - fetch() options (method, body, etc.)
-   * @param call - Per-call timeout and retry overrides (default: the client's own)
-   * @returns The raw Response object on success
-   * @throws ApiRequestError (or subclass) on HTTP errors after retries are exhausted
+   * @param call - Per-call timeout, retry and pass-through overrides (default: the client's own)
+   * @returns The raw Response object on success, or on a status listed in `call.passThroughStatuses`
+   * @throws ApiRequestError (or subclass) on any other HTTP error after retries are exhausted
    * @throws AuthenticationError if no credentials are configured
    * @throws Error on timeout or network failure
    */

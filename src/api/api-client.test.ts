@@ -1037,6 +1037,27 @@ describe("SequentumApiClient", () => {
       expect(ctx.mutated).toBeUndefined();
       expect(ctx.revoked).toEqual({ description: null });
     });
+
+    it("counts a move's passed-through 400 as unchanged", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            spaceId: 945,
+            spaceName: "Production",
+            moved: [],
+            alreadyThere: [],
+            failed: [{ agentId: 999, name: null, error: "Agent not found" }],
+          }),
+          { status: 400, headers: { "content-type": "application/json" } }
+        )
+      );
+      const ctx: UpstreamAuthContext = { tokenType: "authorization_code", origin: "http://x", onRevoked: () => {} };
+
+      await runWithUpstreamAuth(ctx, () => client.moveAgentsToSpace(945, [999]));
+
+      expect(ctx.pendingMutations).toBe(0);
+      expect(ctx.mutated).toBeUndefined();
+    });
   });
 
   describe("timeout handling", () => {

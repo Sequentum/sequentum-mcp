@@ -143,6 +143,7 @@ describe.each(ERAS)("move_agents_to_space on %s", (era) => {
       expect(ids(reply.moved)).toEqual([IDS.agent, IDS.thirdAgent]);
       expect(reply.failed).toEqual([]);
       expect(await spaceOf(client, IDS.agent)).toBe(SHARED);
+      expect(await spaceOf(client, IDS.thirdAgent)).toBe(SHARED);
     } finally {
       await client.close();
     }
@@ -163,7 +164,7 @@ describe.each(ERAS)("move_agents_to_space on %s", (era) => {
     }
   });
 
-  it("moves nothing when one agent fails, and names it", async () => {
+  it("moves nothing when any agent fails, and names each failing agent", async () => {
     const client = await connectClient({ era });
     try {
       const result = await client.callTool({
@@ -206,6 +207,7 @@ describe.each(ERAS)("move_agents_to_space on %s", (era) => {
         arguments: { spaceId: 4242, agentIds: [IDS.agent] },
       });
       expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain("Not Found: space not found");
     } finally {
       await client.close();
     }

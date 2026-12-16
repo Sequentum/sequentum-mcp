@@ -61,7 +61,9 @@
   one with the reason. The result carries `moved`, `alreadyThere` and `failed` as structured
   content and is an error whenever `failed` is not empty. If moving an agent's files fails after
   others have moved, those others stay moved and are listed under `moved`. A repeat lists every
-  agent under `alreadyThere`. A destination without write access is refused with the Control Center's reason.
+  agent under `alreadyThere`. A timeout, server error or busy reply carries no lists and some agents
+  may have moved, so the description tells the model to repeat the call and report its lists. A
+  destination without write access is refused with the Control Center's reason.
   Needs the `spaces:write` scope and a Control Center that serves
   `POST /api/v1/spaces/{spaceId}/agents/move`.
 - **`/health` reports whether MCP Tasks are on** (`"tasks": true` or `false`), and the startup log

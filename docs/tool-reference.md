@@ -1245,7 +1245,8 @@ Not moved:
 | No write access to the destination | `Access Denied: You don't have permission to move agents to this space.` |
 | Destination not found or not visible | The Control Center's 404 |
 | An agent's files are busy | The Control Center's 409 message: try again |
-| `agentIds` missing, empty, not whole numbers of at least 1, or more than 50 distinct ids; `spaceId` missing or below 1 | A tool error naming the parameter, before the Control Center is called |
+| The call times out, or the Control Center answers a server error or busy | A tool error with no lists; some agents may have moved. Repeat the call, which is safe: its lists are the answer, and agents the first call moved come back under `alreadyThere` |
+| `agentIds` missing, empty, not whole numbers of at least 1, or more than 50 distinct ids; `spaceId` missing, not a whole number, or below 1 | A tool error naming the parameter, before the Control Center is called |
 
 #### Example Prompts
 
