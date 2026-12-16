@@ -582,6 +582,29 @@ export interface SpaceApiModel {
   isDefaultAccess: boolean;
 }
 
+/** An agent named in a move reply: moved, or already in the destination space. */
+export interface MovedAgent {
+  agentId: number;
+  name: string | null;
+}
+
+/** An agent a move did not move, with the Control Center's reason. `name` is null when it was not found. */
+export interface FailedAgent extends MovedAgent {
+  error: string;
+}
+
+/**
+ * The Control Center's reply to moving agents into a space, for a 200 and for the 400 that
+ * lists failed agents (nothing moved then, and `moved` is empty).
+ */
+export interface MoveAgentsResult {
+  spaceId: number;
+  spaceName: string;
+  moved: MovedAgent[];
+  alreadyThere: MovedAgent[];
+  failed: FailedAgent[];
+}
+
 /**
  * Agent summary for space listing
  */

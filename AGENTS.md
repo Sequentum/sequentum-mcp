@@ -13,8 +13,9 @@ It covers discovery (tools, resources, prompts, skills), every read-only tool ag
 output schema, the 401 and 403 `insufficient_scope` challenges, the Control Center refusing
 a user or auth.md agent token (with and without an `error_description`), confirmation of the destructive tools (accept, decline, cancel), `create_space` (create
 then list, a duplicate name, a non-admin's 403 message), `rename_space` (rename then search
-finds only the new name, a duplicate name, a non-admin's 403 message), a confirmation
-retry served by the other instance, and the Inspector's schema-portability and skill checks.
+finds only the new name, a duplicate name, a non-admin's 403 message), `move_agents_to_space`
+(a batch move, a repeat, an all-or-nothing failure, the 403 reason, an unknown space), a
+confirmation retry served by the other instance, and the Inspector's schema-portability and skill checks.
 
 ### When to run it
 

@@ -53,6 +53,36 @@ export function validateNumber(
   return value;
 }
 
+/**
+ * A required list of ids: an array of integers >= 1, whose count of distinct ids is within
+ * [min, max]. Returned as given, repeats kept, for an API that collapses them itself.
+ */
+export function validateIdList(
+  args: Record<string, unknown>,
+  field: string,
+  opts: { min: number; max: number }
+): number[] {
+  const value = args[field];
+  if (value === undefined || value === null) {
+    throw new Error(`Missing required parameter: ${field}`);
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`Invalid parameter '${field}': expected an array of ids, got ${typeof value}`);
+  }
+  for (const id of value) {
+    if (typeof id !== "number" || !Number.isInteger(id) || id < 1) {
+      throw new Error(`Invalid parameter '${field}': every id must be an integer >= 1, got ${JSON.stringify(id)}`);
+    }
+  }
+  const distinct = new Set(value).size;
+  if (distinct < opts.min || distinct > opts.max) {
+    throw new Error(
+      `Invalid parameter '${field}': must hold ${opts.min} to ${opts.max} distinct ids, got ${distinct}`
+    );
+  }
+  return value as number[];
+}
+
 export interface StringValidationOptions {
   required?: boolean;
   /** Minimum allowed length (inclusive), checked after optional trim */

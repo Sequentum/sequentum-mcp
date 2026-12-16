@@ -347,6 +347,7 @@ describe("tool annotations", () => {
     stop_agent_build:       false,
     create_space:           false,
     rename_space:           false,
+    move_agents_to_space:   false,
   };
 
   // destructiveHint: true  → can delete, overwrite, or have irreversible side effects
@@ -367,6 +368,7 @@ describe("tool annotations", () => {
     stop_agent_build:       false,
     create_space:           false,
     rename_space:           false,
+    move_agents_to_space:   false,
   };
 
   // idempotentHint: true  → calling again with the same arguments reaches the same end
@@ -376,6 +378,7 @@ describe("tool annotations", () => {
   const expectedIdempotentHint: Record<string, boolean> = {
     // Converge on one end state.
     rename_space:           true,  // renaming to the current name is a no-op
+    move_agents_to_space:   true,  // a repeat lists the agents under alreadyThere
     stop_agent:             true,  // second stop on a stopping/stopped run is a no-op
     delete_run:             true,  // second delete finds nothing
     delete_agent_schedule:  true,  // second delete finds nothing
@@ -1368,7 +1371,7 @@ describe("toolDispatch", () => {
       "get_credits_balance", "get_spending_summary", "get_credit_history",
       "get_agents_usage", "get_agent_cost_breakdown", "get_agent_runs_cost",
       "list_spaces", "get_space", "get_space_agents", "search_space_by_name",
-      "run_space_agents", "get_space_agent_count", "create_space", "rename_space",
+      "run_space_agents", "get_space_agent_count", "create_space", "rename_space", "move_agents_to_space",
     ];
     for (const name of expected) {
       expect(typeof toolDispatch[name]).toBe("function");
@@ -1526,7 +1529,7 @@ describe("tool registration invariants", () => {
 // ==========================================
 
 describe("createMcpServer via SDK v2", () => {
-  it("advertises all 45 tools in declaration order, with annotations intact", async () => {
+  it("advertises all 46 tools in declaration order, with annotations intact", async () => {
     const apiClient = {} as unknown as SequentumApiClient;
     const server = createMcpServer(apiClient, "9.9.9", skills);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -1535,7 +1538,7 @@ describe("createMcpServer via SDK v2", () => {
 
     try {
       const result = await client.listTools();
-      expect(result.tools).toHaveLength(45);
+      expect(result.tools).toHaveLength(46);
       expect(result.tools.map((t) => t.name)).toEqual(tools.map((t) => t.name));
 
       // Annotations must survive registration — a hard directory review requirement.
@@ -1587,7 +1590,7 @@ describe("createMcpServer via SDK v2", () => {
 
     try {
       const result = await client.listTools();
-      expect(result.tools).toHaveLength(45);
+      expect(result.tools).toHaveLength(46);
       for (const listed of result.tools) {
         expect(listed.title, `${listed.name} is missing a top-level title`).toBeTruthy();
         expect(
@@ -2071,6 +2074,26 @@ describe("policy wiring", () => {
     } finally {
       await connectedClient.close();
     }
+  });
+
+  it("move_agents_to_space description says agents under moved did move even when the result is an error", () => {
+    // A file relocation can fail after other agents have moved: the Control Center then answers
+    // 200 with both moved and failed, and the result is an error. "Nothing moves" alone would
+    // have the model tell the user that no agent moved.
+    const tool = tools.find((t) => t.name === "move_agents_to_space");
+    expect(tool!.description).toContain("agents listed under moved did move, even when the result is an error");
+  });
+
+  it("move_agents_to_space description says a server error or timeout may leave some agents moved", () => {
+    // A relocation that throws after other agents moved answers 500, and a slow batch can pass the
+    // client's timeout; neither carries the lists, so "nothing moves" must not be the model's
+    // reading. The repeat's own lists are the answer: get_space_agents can read the move half done
+    // and leaves out archived agents, which a move does move.
+    const tool = tools.find((t) => t.name === "move_agents_to_space");
+    expect(tool!.description).toContain(
+      "A timeout, server error or busy reply carries no lists and some agents may have moved: repeat the same call, which is safe, and report its lists."
+    );
+    expect(tool!.description).not.toContain("get_space_agents");
   });
 
   it("start_agent_build description contains PROMPT_HANDLING_POLICY", () => {

@@ -1,0 +1,12 @@
+{
+  "spaceId": 1,
+  "spaceName": "Shared",
+  "moved": [
+    {
+      "agentId": 101,
+      "name": "Shop prices"
+    }
+  ],
+  "alreadyThere": [],
+  "failed": []
+}

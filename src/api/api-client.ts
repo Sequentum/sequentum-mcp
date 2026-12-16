@@ -21,6 +21,7 @@ import {
   AgentCostBreakdownApiModel,
   AgentRunsApiResponse,
   SpaceApiModel,
+  MoveAgentsResult,
   SpaceAgentApiModel,
   SpaceAgentCountApiModel,
   AgentRunSummaryApiModel,
@@ -65,6 +66,8 @@ interface CallOptions {
   maxRetries?: number;
   /** Aborts the call: the request in flight is cancelled and no retry follows. */
   signal?: AbortSignal;
+  /** Error statuses returned as the response, unread, instead of thrown, for a caller that reads their body. */
+  passThroughStatuses?: readonly number[];
 }
 
 export class SequentumApiClient {
@@ -258,9 +261,9 @@ export class SequentumApiClient {
    *
    * @param endpoint - API path (e.g. "/api/v1/agent/all")
    * @param options - fetch() options (method, body, etc.)
-   * @param call - Per-call timeout and retry overrides (default: the client's own)
-   * @returns The raw Response object on success
-   * @throws ApiRequestError (or subclass) on HTTP errors after retries are exhausted
+   * @param call - Per-call timeout, retry and pass-through overrides (default: the client's own)
+   * @returns The raw Response object on success, or on a status listed in `call.passThroughStatuses`
+   * @throws ApiRequestError (or subclass) on any other HTTP error after retries are exhausted
    * @throws AuthenticationError if no credentials are configured
    * @throws Error on timeout or network failure
    */
@@ -305,10 +308,10 @@ export class SequentumApiClient {
           signal: call.signal ? AbortSignal.any([controller.signal, call.signal]) : controller.signal,
         });
 
-        if (response.ok) {
+        refused = response.status >= 400 && response.status < 500;
+        if (response.ok || call.passThroughStatuses?.includes(response.status)) {
           return response;
         }
-        refused = response.status >= 400 && response.status < 500;
 
         // Build typed error from response
         const error = await this.buildErrorFromResponse(response, endpoint);
@@ -1035,6 +1038,35 @@ export class SequentumApiClient {
       { method: "PUT", body: JSON.stringify({ Name: name }) },
       { maxRetries: 0 }
     );
+  }
+
+  /**
+   * Move agents into a space. Returns the reply for a 200, and for the 400 that lists the
+   * agents that failed a check (nothing moved then). Any other 400, and every other error
+   * status, throws. Never retried: it is a POST.
+   * @param spaceId - The destination space
+   * @param agentIds - The agents to move, 1 to 50 distinct ids
+   */
+  async moveAgentsToSpace(spaceId: number, agentIds: number[]): Promise<MoveAgentsResult> {
+    const endpoint = `/api/v1/spaces/${spaceId}/agents/move`;
+    const response = await this.fetchWithRetry(
+      endpoint,
+      { method: "POST", body: JSON.stringify({ AgentIds: agentIds }) },
+      { passThroughStatuses: [400] }
+    );
+    if (response.ok) {
+      return response.json() as Promise<MoveAgentsResult>;
+    }
+    // A 400 carries the move reply when agents failed a check, or an error message when the
+    // request itself was refused (an empty or too long list, a malformed body).
+    const reply = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (reply && typeof reply === "object" && Array.isArray((reply as { failed?: unknown }).failed)) {
+      return reply as MoveAgentsResult;
+    }
+    throw await this.buildErrorFromResponse(response, endpoint);
   }
 
   /**
