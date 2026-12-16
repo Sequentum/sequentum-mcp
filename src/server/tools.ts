@@ -1085,6 +1085,40 @@ export const tools: Tool[] = [
     },
   },
   {
+    name: "rename_space",
+    description:
+      "Rename a space (a folder of agents). Only the name changes: the space keeps its id, agents, access, scope and run retention settings. " +
+      "Only organization administrators can rename spaces; anyone else gets an Access Denied error saying so. " +
+      "Renaming a space to its current name changes nothing. The Commands and Command Templates system spaces cannot be renamed. " +
+      "Answers: 'Rename the Sales folder to Leads', 'Call space 12 Competitors'. " +
+      "Returns: The renamed space with id, name, organizationId, created and, where available, scope and access.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        spaceId: {
+          type: "number",
+          description: "The ID of the space to rename. Use list_spaces or search_space_by_name to find it.",
+        },
+        name: {
+          type: "string",
+          description:
+            "The new name: 3 to 50 characters, unique in the organization (not case-sensitive). " +
+            "\"Commands\" and \"Command Templates\" are reserved, except as a change of letter case of the space's current name.",
+        },
+      },
+      required: ["spaceId", "name"],
+    },
+    outputSchema: outputSchemaFor("rename_space"),
+    annotations: {
+      title: "Rename Space",
+      readOnlyHint: false,
+      destructiveHint: false,
+      // Renaming to the current name answers 200 and changes nothing, so a retry converges.
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
     name: "run_space_agents",
     description:
       "Start ALL agents in a space (a folder of agents) at once (batch operation). Useful for running a group of related agents together. " +

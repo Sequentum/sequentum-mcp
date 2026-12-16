@@ -346,6 +346,7 @@ describe("tool annotations", () => {
     delete_agent_schedule:  false,
     stop_agent_build:       false,
     create_space:           false,
+    rename_space:           false,
   };
 
   // destructiveHint: true  → can delete, overwrite, or have irreversible side effects
@@ -365,6 +366,7 @@ describe("tool annotations", () => {
     start_agent_build:      false,
     stop_agent_build:       false,
     create_space:           false,
+    rename_space:           false,
   };
 
   // idempotentHint: true  → calling again with the same arguments reaches the same end
@@ -373,6 +375,7 @@ describe("tool annotations", () => {
   //                         schedule, build or version; or escalates, as kill_agent does)
   const expectedIdempotentHint: Record<string, boolean> = {
     // Converge on one end state.
+    rename_space:           true,  // renaming to the current name is a no-op
     stop_agent:             true,  // second stop on a stopping/stopped run is a no-op
     delete_run:             true,  // second delete finds nothing
     delete_agent_schedule:  true,  // second delete finds nothing
@@ -1365,7 +1368,7 @@ describe("toolDispatch", () => {
       "get_credits_balance", "get_spending_summary", "get_credit_history",
       "get_agents_usage", "get_agent_cost_breakdown", "get_agent_runs_cost",
       "list_spaces", "get_space", "get_space_agents", "search_space_by_name",
-      "run_space_agents", "get_space_agent_count", "create_space",
+      "run_space_agents", "get_space_agent_count", "create_space", "rename_space",
     ];
     for (const name of expected) {
       expect(typeof toolDispatch[name]).toBe("function");
@@ -1523,7 +1526,7 @@ describe("tool registration invariants", () => {
 // ==========================================
 
 describe("createMcpServer via SDK v2", () => {
-  it("advertises all 44 tools in declaration order, with annotations intact", async () => {
+  it("advertises all 45 tools in declaration order, with annotations intact", async () => {
     const apiClient = {} as unknown as SequentumApiClient;
     const server = createMcpServer(apiClient, "9.9.9", skills);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -1532,7 +1535,7 @@ describe("createMcpServer via SDK v2", () => {
 
     try {
       const result = await client.listTools();
-      expect(result.tools).toHaveLength(44);
+      expect(result.tools).toHaveLength(45);
       expect(result.tools.map((t) => t.name)).toEqual(tools.map((t) => t.name));
 
       // Annotations must survive registration — a hard directory review requirement.
@@ -1584,7 +1587,7 @@ describe("createMcpServer via SDK v2", () => {
 
     try {
       const result = await client.listTools();
-      expect(result.tools).toHaveLength(44);
+      expect(result.tools).toHaveLength(45);
       for (const listed of result.tools) {
         expect(listed.title, `${listed.name} is missing a top-level title`).toBeTruthy();
         expect(
