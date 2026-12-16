@@ -48,6 +48,26 @@ describe.each(ERAS)("scope challenge on %s", (era) => {
     expect(calls.filter((call) => call.token === readOnly)).toEqual([]);
   });
 
+  it("answers 403 insufficient_scope naming spaces:write for rename_space, before calling the Control Center", async () => {
+    const readOnly = token({ scopes: ["spaces:read"] });
+    const res = await rawMcpPost(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "rename_space", arguments: { spaceId: 1, name: "Market prices" } },
+      },
+      { era, token: readOnly }
+    );
+
+    expect(res.status).toBe(403);
+    const challenge = res.headers.get("www-authenticate") ?? "";
+    expect(challenge).toMatch(/error="insufficient_scope"/);
+    expect(challenge).toMatch(/scope="[^"]*spaces:write/);
+    const calls = await fakeCc.calls();
+    expect(calls.filter((call) => call.token === readOnly)).toEqual([]);
+  });
+
   it("answers 403 insufficient_scope naming spaces:write for move_agents_to_space, before calling the Control Center", async () => {
     const readOnly = token({ scopes: ["spaces:read"] });
     const res = await rawMcpPost(

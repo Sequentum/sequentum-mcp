@@ -47,6 +47,13 @@
   reason instead of the generic "Access Denied" line. Duplicate, reserved, too short or too long
   names are refused with the Control Center's message. Needs the `spaces:write` scope and a Control
   Center that serves `POST /api/v1/spaces`.
+- **`rename_space` renames a space by id and returns it.** Only the name changes: the space
+  keeps its id, agents, access settings and grants, scope, server group and run retention. Only
+  organization administrators can rename spaces; for anyone else the tool error carries the Control
+  Center's reason. Duplicate, reserved, too short or too long names and the `Commands` and global
+  `Command Templates` system spaces are refused with the Control Center's message. Renaming a space
+  to its current name changes nothing. Needs the `spaces:write` scope and a Control Center that
+  serves `PUT /api/v1/spaces/{spaceId}/name`.
 - **`move_agents_to_space` moves 1 to 50 agents into a space in one call.** Each agent keeps its
   id, runs, schedules and files, and takes the space's permissions. Every agent is checked
   first: if any cannot be moved (not found, not an agent, no delete access on its current space,

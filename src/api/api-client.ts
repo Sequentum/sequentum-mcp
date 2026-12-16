@@ -1025,6 +1025,22 @@ export class SequentumApiClient {
   }
 
   /**
+   * Rename a space and return it (200). Only the name changes. Only organization
+   * administrators may rename one; the Control Center enforces the name rules and answers
+   * 400, 403 or 404 with a message saying why. Not retried: a rename that timed out is
+   * left for the caller to repeat.
+   * @param spaceId - The ID of the space to rename
+   * @param name - The new name, sent as given
+   */
+  async renameSpace(spaceId: number, name: string): Promise<SpaceApiModel> {
+    return this.request<SpaceApiModel>(
+      `/api/v1/spaces/${spaceId}/name`,
+      { method: "PUT", body: JSON.stringify({ Name: name }) },
+      { maxRetries: 0 }
+    );
+  }
+
+  /**
    * Move agents into a space. Returns the reply for a 200, and for the 400 that lists the
    * agents that failed a check (nothing moved then). Any other 400, and every other error
    * status, throws. Never retried: it is a POST.

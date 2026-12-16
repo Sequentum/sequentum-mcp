@@ -748,6 +748,24 @@
     }
   },
   {
+    "name": "rename_space",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "name",
+        "spaceId"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "spaceId": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
     "name": "restore_agent_version",
     "inputSchema": {
       "type": "object",

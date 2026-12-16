@@ -152,7 +152,7 @@ How much did I spend on server time vs exports last week?
 
 ## Available Tools
 
-The Sequentum MCP Server provides 45 tools across 9 categories for interacting with the Sequentum platform. See the [Tool Reference](./docs/tool-reference.md) for detailed documentation.
+The Sequentum MCP Server provides 46 tools across 9 categories for interacting with the Sequentum platform. See the [Tool Reference](./docs/tool-reference.md) for detailed documentation.
 
 <!-- BEGIN AUTO GENERATED TOOLS -->
 
@@ -192,13 +192,14 @@ The Sequentum MCP Server provides 45 tools across 9 categories for interacting w
   - [`get_agents_usage`](docs/tool-reference.md#get_agents_usage)
   - [`get_agent_cost_breakdown`](docs/tool-reference.md#get_agent_cost_breakdown)
   - [`get_agent_runs_cost`](docs/tool-reference.md#get_agent_runs_cost)
-- **Space Management** (8 tools)
+- **Space Management** (9 tools)
   - [`list_spaces`](docs/tool-reference.md#list_spaces)
   - [`get_space`](docs/tool-reference.md#get_space)
   - [`get_space_agents`](docs/tool-reference.md#get_space_agents)
   - [`get_space_agent_count`](docs/tool-reference.md#get_space_agent_count)
   - [`search_space_by_name`](docs/tool-reference.md#search_space_by_name)
   - [`create_space`](docs/tool-reference.md#create_space)
+  - [`rename_space`](docs/tool-reference.md#rename_space)
   - [`move_agents_to_space`](docs/tool-reference.md#move_agents_to_space)
   - [`run_space_agents`](docs/tool-reference.md#run_space_agents)
 - **Analytics & Diagnostics** (4 tools)
@@ -215,7 +216,7 @@ The Sequentum MCP Server provides 45 tools across 9 categories for interacting w
 
 ## Structured output
 
-38 of the 45 tools declare an `outputSchema` and return `structuredContent` next to the usual
+39 of the 46 tools declare an `outputSchema` and return `structuredContent` next to the usual
 text block (MCP 2026-07-28). The text block is unchanged, so clients that ignore structured
 content see no difference. The seven acknowledgement-only tools (`stop_agent`, `kill_agent`,
 `delete_run`, `restore_agent_version`, `delete_agent_schedule`, `enable_agent_schedule`,

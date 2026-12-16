@@ -1,6 +1,7 @@
 /**
  * Space tool handlers: list/inspect spaces, list agents in a space, search
- * spaces by name, create a space, move agents into a space, and run all agents in a space.
+ * spaces by name, create and rename a space, move agents into a space, and run all agents in a
+ * space.
  */
 import { ApiRequestError, type MoveAgentsResult, type MovedAgent } from "../../api/types.js";
 import type { CallToolResult, ToolHandler } from "./types.js";
@@ -59,15 +60,19 @@ function forbiddenReason(error: unknown): string | null {
 }
 
 /**
- * Runs a space write, passing a non-scope 403's Control Center reason through as the tool
- * error. formatToolError replaces every non-scope 403 with a generic line, for every tool;
- * for the space writes the reason ("Only organization administrators can create spaces",
- * "You don't have permission to move agents to this space.") is what the caller needs. Drop
- * this once 403 reasons pass through for all tools.
+ * Runs a space write and returns its result (through `toResult`, by default as structured
+ * content), or the Control Center's own reason for a non-scope 403 as an "Access Denied" tool
+ * error. formatToolError replaces every non-scope
+ * 403 with a generic line, for every tool. For the space writes the reason ("Only
+ * organization administrators can create spaces") is what the caller needs, so it is passed
+ * through; drop this once 403 reasons pass through for all tools.
  */
-async function withForbiddenReason(write: () => Promise<CallToolResult>): Promise<CallToolResult> {
+async function withForbiddenReason<T>(
+  call: () => Promise<T>,
+  toResult: (value: T) => CallToolResult = structuredResult
+): Promise<CallToolResult> {
   try {
-    return await write();
+    return toResult(await call());
   } catch (error) {
     const reason = forbiddenReason(error);
     if (reason === null) throw error;
@@ -77,7 +82,13 @@ async function withForbiddenReason(write: () => Promise<CallToolResult>): Promis
 
 const create_space: ToolHandler = async (args, { apiClient }) => {
   const name = validateString(args, "name")!;
-  return withForbiddenReason(async () => structuredResult(await apiClient.createSpace(name)));
+  return withForbiddenReason(() => apiClient.createSpace(name));
+};
+
+const rename_space: ToolHandler = async (args, { apiClient }) => {
+  const spaceId = validateNumber(args, "spaceId", { min: 1, integer: true })!;
+  const name = validateString(args, "name")!;
+  return withForbiddenReason(() => apiClient.renameSpace(spaceId, name));
 };
 
 /** The Control Center's per-call ceiling on distinct agent ids. */
@@ -102,11 +113,13 @@ function moveFailureText(reply: MoveAgentsResult): string {
 const move_agents_to_space: ToolHandler = async (args, { apiClient }) => {
   const spaceId = validateNumber(args, "spaceId", { min: 1, integer: true })!;
   const agentIds = validateIdList(args, "agentIds", { min: 1, max: MAX_AGENTS_PER_MOVE });
-  return withForbiddenReason(async () => {
-    const reply = await apiClient.moveAgentsToSpace(spaceId, agentIds);
-    if (reply.failed.length === 0) return structuredResult(reply);
-    return withStructured({ content: [{ type: "text", text: moveFailureText(reply) }], isError: true }, reply);
-  });
+  return withForbiddenReason(
+    () => apiClient.moveAgentsToSpace(spaceId, agentIds),
+    (reply) =>
+      reply.failed.length === 0
+        ? structuredResult(reply)
+        : withStructured({ content: [{ type: "text", text: moveFailureText(reply) }], isError: true }, reply)
+  );
 };
 
 const run_space_agents: ToolHandler = async (args, { apiClient }) => {
@@ -127,6 +140,7 @@ export const spaceToolHandlers: Record<string, ToolHandler> = {
   get_space_agent_count,
   search_space_by_name,
   create_space,
+  rename_space,
   move_agents_to_space,
   run_space_agents,
 };

@@ -9,6 +9,7 @@ export const spaceOutputSchemas: Record<string, JsonSchema> = {
   get_space: Space,
   search_space_by_name: Space,
   create_space: Space,
+  rename_space: Space,
   move_agents_to_space: obj({
     spaceId: int(),
     spaceName: str(),

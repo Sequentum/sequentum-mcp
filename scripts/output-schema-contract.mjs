@@ -35,7 +35,7 @@ export const READ_TOOLS = [
 ];
 export const WRITE_TOOLS = [
   "create_agent_schedule", "update_agent_schedule", "run_space_agents", "start_agent",
-  "start_agent_build", "stop_agent_build", "create_space", "move_agents_to_space",
+  "start_agent_build", "stop_agent_build", "create_space", "rename_space", "move_agents_to_space",
 ];
 
 function textOf(result) {

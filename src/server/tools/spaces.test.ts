@@ -6,8 +6,12 @@ import { spaceToolHandlers } from "./spaces.js";
 import type { ToolDeps } from "./types.js";
 
 function depsWith(createSpace: ReturnType<typeof vi.fn>): ToolDeps {
+  return depsWithApi({ createSpace });
+}
+
+function depsWithApi(api: Record<string, ReturnType<typeof vi.fn>>): ToolDeps {
   return {
-    apiClient: { createSpace } as unknown as SequentumApiClient,
+    apiClient: api as unknown as SequentumApiClient,
     sendProgress: async () => {},
     signal: new AbortController().signal,
     tasksDeclared: false,
@@ -91,12 +95,55 @@ describe("create_space", () => {
   });
 });
 
+describe("rename_space", () => {
+  const rename_space = spaceToolHandlers.rename_space;
+  const rejecting = (error: unknown) => depsWithApi({ renameSpace: vi.fn().mockRejectedValue(error) });
+
+  it("returns the renamed space as structured content", async () => {
+    const renamed = space({ id: 950, name: "Leads" });
+    const result = await rename_space({ spaceId: 950, name: "Leads" }, depsWithApi({ renameSpace: vi.fn().mockResolvedValue(renamed) }));
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent).toEqual(renamed);
+  });
+
+  it("sends the space id and the name unchanged", async () => {
+    const renameSpace = vi.fn().mockResolvedValue(space());
+    await rename_space({ spaceId: 950, name: "  Leads " }, depsWithApi({ renameSpace }));
+    expect(renameSpace).toHaveBeenCalledWith(950, "  Leads ");
+  });
+
+  it.each([
+    ["a missing name", { spaceId: 950 }],
+    ["a missing spaceId", { name: "Leads" }],
+    ["spaceId 0", { spaceId: 0, name: "Leads" }],
+  ])("rejects %s before calling the API", async (_label, args) => {
+    const renameSpace = vi.fn();
+    await expect(rename_space(args, depsWithApi({ renameSpace }))).rejects.toThrow();
+    expect(renameSpace).not.toHaveBeenCalled();
+  });
+
+  it("passes the Control Center's 403 message through", async () => {
+    const error = forbidden("Only organization administrators can rename spaces");
+    const result = await rename_space({ spaceId: 950, name: "Leads" }, rejecting(error));
+    expect(result).toEqual({
+      isError: true,
+      content: [{ type: "text", text: "Access Denied: Only organization administrators can rename spaces" }],
+    });
+  });
+
+  it.each([
+    ["an insufficient-scope 403", forbidden("Insufficient scope", { errorCode: "insufficient_scope" })],
+    ["a 403 that is only \"Forbidden\"", forbidden("Forbidden")],
+    ["a 400", new ApiRequestError(400, "Bad Request", "A space named 'Leads' already exists.", "/api/v1/spaces/950/name")],
+    ["a 404", new ApiRequestError(404, "Not Found", "Space not found", "/api/v1/spaces/950/name")],
+  ])("rethrows %s unchanged", async (_label, error) => {
+    await expect(rename_space({ spaceId: 950, name: "Leads" }, rejecting(error))).rejects.toBe(error);
+  });
+});
+
 describe("move_agents_to_space", () => {
   const move = (args: Record<string, unknown>, moveAgentsToSpace: ReturnType<typeof vi.fn>) =>
-    spaceToolHandlers.move_agents_to_space(args, {
-      ...depsWith(vi.fn()),
-      apiClient: { moveAgentsToSpace } as unknown as SequentumApiClient,
-    });
+    spaceToolHandlers.move_agents_to_space(args, depsWithApi({ moveAgentsToSpace }));
   const reply = (o: Partial<MoveAgentsResult> = {}): MoveAgentsResult => ({
     spaceId: 1, spaceName: "Shared", moved: [], alreadyThere: [], failed: [], ...o,
   });
