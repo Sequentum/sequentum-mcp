@@ -120,7 +120,7 @@ An autonomous agent with no browser can register itself on behalf of a user inst
 
 1. Register with the user's email and the scopes it needs.
 2. Show the user the verification link and code. The user signs in to Sequentum, enters the code and approves.
-3. Poll until the claim completes, then exchange the identity assertion for an access token, passing `resource=https://mcp.sequentum.com`.
+3. Poll until the claim completes, then exchange the identity assertion for an access token. Leave `resource` out, as the manifest says, so the token works on both the MCP server and the Control Center API; if you do send it, it must be `https://mcp.sequentum.com`.
 4. Call `/mcp` with that token as a bearer. Scope enforcement is the same as for any other token, so a tool outside the granted scopes is answered with an HTTP 403 `insufficient_scope` challenge.
 
 There are no refresh tokens in this flow: when the access token expires, exchange the identity assertion again. Each exchange returns a new identity assertion and replaces the one you sent, so store the new one every time; the old one stops working shortly after. To try it against QA, see [docs/oauth-scope-probe.md](./docs/oauth-scope-probe.md#the-authmd-path).
