@@ -66,6 +66,15 @@
   destination without write access is refused with the Control Center's reason.
   Needs the `spaces:write` scope and a Control Center that serves
   `POST /api/v1/spaces/{spaceId}/agents/move`.
+- **`rename_agent` renames one agent by id.** Only the name changes: the agent keeps its id, runs,
+  schedules, versions and access. Renaming to the current name changes nothing, and a change of
+  letter case only is allowed. Duplicate or invalid names, archived agents, and templates, commands
+  and shared files are refused with the Control Center's message. A not-found answer says the agent
+  was not found or the caller has no write access to its space, since the Control Center answers
+  both the same way. The result carries only the agent's `id`, `name`, `spaceId` and `configType`,
+  not its image, so renaming many agents in one conversation stays small. Needs the
+  `agents:write` scope and a Control Center that serves `PUT /api/v1/agent/{agentId}/name`; release
+  it only with that Control Center release.
 - **`/health` reports whether MCP Tasks are on** (`"tasks": true` or `false`), and the startup log
   line says `tasks=enabled` or `tasks=disabled`, so a deployment's `MCP_TASKS_ENABLED` setting can be
   checked with one request.

@@ -1025,6 +1025,23 @@ export class SequentumApiClient {
   }
 
   /**
+   * Rename an agent and return it (200), with the same model getAgent returns. Only the name
+   * changes, and only agents can be renamed. The Control Center trims and validates the name
+   * and answers 400 with its reason (duplicate, invalid, archived, not an agent), and 404 for
+   * every access failure, including an agent the caller can read but not write. Not retried:
+   * a rename that timed out is left for the caller to repeat.
+   * @param agentId - The ID of the agent to rename
+   * @param name - The new name, sent as given
+   */
+  async renameAgent(agentId: number, name: string): Promise<AgentApiModel> {
+    return this.request<AgentApiModel>(
+      `/api/v1/agent/${agentId}/name`,
+      { method: "PUT", body: JSON.stringify({ Name: name }) },
+      { maxRetries: 0 }
+    );
+  }
+
+  /**
    * Rename a space and return it (200). Only the name changes. Only organization
    * administrators may rename one; the Control Center enforces the name rules and answers
    * 400, 403 or 404 with a message saying why. Not retried: a rename that timed out is

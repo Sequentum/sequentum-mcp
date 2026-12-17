@@ -1,7 +1,7 @@
 /**
  * The fake Control Center's state-changing V1 endpoints: those behind the destructive tools
- * (TOOL_CONFIRMATIONS in src/server/confirmations.ts), the space create and rename, and the
- * agent move into a space.
+ * (TOOL_CONFIRMATIONS in src/server/confirmations.ts), the space create and rename, the agent
+ * rename, and the agent move into a space.
  * Each changes the mutable state, so a test can confirm through a read tool that the change
  * happened, or that it did not.
  */
@@ -43,6 +43,45 @@ export function registerWriteRoutes(app: Express, state: FakeState): void {
       (s) => !(s.id === Number(req.params.scheduleId) && s.configId === Number(req.params.agentId))
     );
     res.status(state.schedules.length < before ? 204 : 404).end();
+  });
+
+  // ApiAgentController.RenameAgent: a bare 404 for an unknown id (the Control Center answers every
+  // access failure that way), agents only, then the duplicate rule within the agent's space (or
+  // among Personal agents) ignoring case, then 200 with the agent. The archived check and the
+  // other name rules are the Control Center's and not reproduced here.
+  app.put("/api/v1/agent/:agentId/name", (req, res) => {
+    const agent = state.agents.find((a) => a.id === Number(req.params.agentId));
+    if (!agent) {
+      res.status(404).end();
+      return;
+    }
+    if (agent.configType !== AGENT) {
+      res.status(400).json({
+        statusCode: 400,
+        statusDescription: "BadRequest",
+        message: "Only Agents can be renamed with this endpoint.",
+      });
+      return;
+    }
+    const name = String((req.body as { Name?: unknown } | undefined)?.Name ?? "").trim();
+    const taken = state.agents.find(
+      (a) =>
+        a !== agent &&
+        (a.spaceId ?? null) === (agent.spaceId ?? null) &&
+        String(a.name).toLowerCase() === name.toLowerCase()
+    );
+    if (taken) {
+      // The Control Center names the agent that holds the name, in that agent's letter case.
+      res.status(400).json({
+        statusCode: 400,
+        statusDescription: "BadRequest",
+        message: `An agent named '${taken.name}' already exists. Agent names must be unique (names are not case-sensitive).`,
+      });
+      return;
+    }
+    // Not `updated`: the Control Center does not change it on a rename.
+    agent.name = name;
+    res.json(agent);
   });
 
   // ApiSpaceController.CreateSpace: admins only, then the duplicate rule, then 201 with the space.
