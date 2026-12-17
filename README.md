@@ -125,9 +125,13 @@ An autonomous agent with no browser can register itself on behalf of a user inst
 
 There are no refresh tokens in this flow: when the access token expires, exchange the identity assertion again. Each exchange returns a new identity assertion and replaces the one you sent, so store the new one every time; the old one stops working shortly after. To try it against QA, see [docs/oauth-scope-probe.md](./docs/oauth-scope-probe.md#the-authmd-path).
 
+<!-- The sequentum-mcp npm deprecation notice links to this id; do not remove it. -->
+<a id="deprecated-stdio-and-api-key-auth"></a>
+
 ## Local stdio mode (removed)
 
 Running the server locally over stdio with `SEQUENTUM_API_KEY` (`npx sequentum-mcp`) was removed in 3.0.1.
+Versions already published to npm may still start, but they are unsupported: they get no fixes and can stop working at any time without notice.
 Connect to `https://mcp.sequentum.com/mcp` instead — see [Set Up Your Client](#set-up-your-client). Sequentum API keys still work for the [REST API](https://docs.sequentum.com/api-reference/authentication).
 
 ## Example Usage
