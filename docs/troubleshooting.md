@@ -187,18 +187,44 @@ Error: API Error 404: Not Found
 
 ### API Error 429: Too Many Requests
 
-**Error:**
+**Error:** one of
+
 ```
 Error: API Error 429: Too Many Requests
 ```
 
-**Cause:** You've exceeded the API rate limit (100 requests/minute).
+```
+HTTP 429, JSON-RPC error -32010: Too many requests. Please slow down.
+```
+
+**Cause:** One of two rate limits was hit, each 100 requests per 60-second window:
+
+- **Sequentum API** (`API Error 429`): counted per credential. Through MCP, the credential is your
+  client's OAuth access token, so each connected client has its own budget, separate from REST
+  API calls made with an API key, even on the same account.
+- **MCP server** (`-32010`): counted per client IP address, shared by every client connecting
+  from it. Every MCP request counts, not only tool calls.
+
+Each tool call is one API request, except:
+
+- `get_agent_build_status` with `waitSeconds` checks the build while it waits: up to about 14
+  requests.
+- `start_agent_build`, when it waits for the build (the default for clients without MCP Tasks),
+  makes 1 request to start it plus up to about 12 status checks. With MCP Tasks, each
+  `tasks/get` poll is one request.
+- Reads, updates and deletes are retried up to 3 times when the API answers `429`, `502`, `503`
+  or `504`, or times out, and each retry is another request: up to 4 per call. Renames, and
+  tools that start, stop, kill, create, enable, disable, restore, move or run something, send
+  their request once.
 
 **Solutions:**
 
-1. **Wait a moment** and try again
-2. **Reduce request frequency** if running automated scripts
-3. **Use pagination** with `pageIndex` and `recordsPerPage` to reduce data per request
+1. **Wait for `Retry-After`**: both limits send it with a `429`
+2. **Wait a moment** and try again
+3. **Reduce request frequency** if running automated scripts
+4. **Give each worker its own connection** (its own OAuth token) to get separate API budgets;
+   workers behind one IP address still share the MCP server limit
+5. **Use pagination** with `pageIndex` and `recordsPerPage` to reduce data per request
 
 ---
 
