@@ -1,0 +1,6 @@
+{
+  "id": 101,
+  "name": "Shop prices daily",
+  "spaceId": 945,
+  "configType": 1
+}

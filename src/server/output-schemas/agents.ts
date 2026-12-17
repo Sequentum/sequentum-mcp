@@ -1,5 +1,5 @@
 import { anyValue, arrayOf, bool, date, int, nullable, obj, str, type JsonSchema } from "./helpers.js";
-import { Agent, AgentRun, AgentSummary, Count, RUN_STATUS_CODES } from "./fragments.js";
+import { Agent, AgentRun, AgentSummary, CONFIG_TYPE_CODES, Count, RUN_STATUS_CODES } from "./fragments.js";
 
 const TRUNCATION_NOTE = str("Present only when truncated is true.");
 const FILE_TYPE_CODES =
@@ -21,6 +21,12 @@ export const agentOutputSchemas: Record<string, JsonSchema> = {
   ),
   get_agent_search_count: Count,
   get_personal_agent_count: Count,
+  rename_agent: obj({
+    id: int(),
+    name: nullable(str()),
+    spaceId: nullable(int("Null for a Personal agent.")),
+    configType: int(CONFIG_TYPE_CODES),
+  }),
   get_agent_runs: obj(
     { runs: arrayOf(AgentRun), returned: int(), limit: int(), truncated: bool(), note: TRUNCATION_NOTE },
     { optional: ["note"] }
