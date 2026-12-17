@@ -201,29 +201,33 @@ HTTP 429, JSON-RPC error -32010: Too many requests. Please slow down.
 
 - **Sequentum API** (`Rate Limited`): counted per credential. Through MCP, the credential is your
   client's OAuth access token, so each connected client has its own budget, separate from REST
-  API calls made with an API key, even on the same account.
-- **MCP server** (`-32010`): counted per client IP address, shared by every client connecting
-  from it. Every MCP request counts, not only tool calls. It answers with HTTP `429` and a
-  `Retry-After` header.
+  API calls made with an API key, even on the same account. Reads, updates and deletes retry
+  first (see below), so they often just take longer, and may outlast a client that ends tool
+  calls after about a minute.
+- **MCP server** (`-32010`): counted per IP address the MCP server sees, shared by every client
+  connecting from it. With a hosted client, such as Claude.ai, ChatGPT or the Claude API's MCP
+  connector, that is the platform's address, not yours, and its other users may share it. Every
+  MCP request counts, not only tool calls. It answers with HTTP `429` and a `Retry-After` header.
 
-Each tool call is one API request, except:
+Each tool call, `sequentum://` resource read and `tasks/cancel` is one API request, except:
 
-- `get_agent_build_status` with `waitSeconds` checks the build while it waits: up to about 15
-  requests.
-- `start_agent_build`, when it waits for the build (the default for clients without MCP Tasks),
-  makes 1 request to start it plus up to about 13 status checks. With MCP Tasks, each
-  `tasks/get` poll is one request.
-- Reads, updates and deletes are retried up to 3 times when the API answers `429`, `502`, `503`
-  or `504`, or times out, and each retry is another request: up to 4 per call. Renames, and
-  tools that start, stop, kill, create, enable, disable, restore, move or run something, send
-  their request once.
-
-Reading an MCP resource is also one API request, and so is `tasks/cancel`.
+- `get_agent_build_status` adds a screenshot read when it returns new sample rows or a finished
+  build. With `waitSeconds` it checks the build while it waits: up to about 15 requests.
+- `start_agent_build`, when it waits for the build (the default), makes 1 request to start it
+  plus up to about 13 status checks. With `waitForCompletion` set to `false` it makes only the 1
+  request. When your client uses MCP Tasks and the server offers them, it does not wait either,
+  and each `tasks/get` poll is one request.
+- Reads, updates and deletes, resource reads included, are retried up to 3 times when the API
+  answers `429`, `502`, `503` or `504`, or times out, and each retry is another request: up to 4
+  per call. Renames, and tools that start, stop, kill, create, enable, disable, restore, move or
+  run something, send their request once.
+- Reading a `skill://` resource makes no API request.
 
 **Solutions:**
 
-1. **Wait and try again**: the API error says how many seconds; the MCP server's `429` carries
-   `Retry-After`
+1. **Wait and try again**: wait the seconds the `Rate Limited` message or the MCP server's
+   `Retry-After` gives, or a minute when neither gives one. A call that timed out on your client
+   may still complete, so check before repeating an update or delete
 2. **Reduce request frequency** if running automated scripts
 3. **Give each worker its own connection** (its own OAuth token) to get separate API budgets;
    workers behind one IP address still share the MCP server limit
