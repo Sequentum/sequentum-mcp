@@ -708,7 +708,7 @@ describe("MCP Resources", () => {
 describe("MCP Prompts", () => {
   describe("prompt definitions", () => {
     it("should define 9 prompts", () => {
-      expect(prompts).toHaveLength(11);
+      expect(prompts).toHaveLength(12);
     });
 
     it("should include debug-agent prompt with agentName argument", () => {
@@ -753,6 +753,12 @@ describe("MCP Prompts", () => {
       expect(prompt!.arguments).toHaveLength(1);
       expect(prompt!.arguments![0].name).toBe("spaceName");
       expect(prompt!.arguments![0].required).toBe(true);
+    });
+
+    it("should include organize-agents prompt with spaceName and optional agentNames", () => {
+      const prompt = prompts.find(p => p.name === "organize-agents");
+      expect(prompt).toBeDefined();
+      expect(prompt!.arguments!.map(a => [a.name, a.required])).toEqual([["spaceName", true], ["agentNames", false]]);
     });
 
     it("should include daily-operations-report prompt with no arguments", () => {
@@ -821,6 +827,7 @@ describe("MCP Prompts", () => {
       sessionId: 100,
       agentName: 200,
       spaceName: 200,
+      agentNames: 5000,
       pollingPreference: 200,
       scheduleDescription: 200,
     };

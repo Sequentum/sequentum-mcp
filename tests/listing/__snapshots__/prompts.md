@@ -36,6 +36,13 @@ Get a comprehensive overview of all agents in a space (a folder of agents) inclu
 
 - `spaceName` (required): The name of the space to review.
 
+## organize-agents
+
+Organize agents into a space (a folder of agents): finds the space or creates it, then moves the named agents into it in one call and confirms the result.
+
+- `spaceName` (required): The name of the space to put the agents in. It is created if it does not exist.
+- `agentNames`: Optional names (or partial names) of the agents to move, separated by commas.
+
 ## daily-operations-report
 
 Generate a daily operations report covering all runs, failures, records extracted, spending, and upcoming schedules.
@@ -60,7 +67,7 @@ Compare the last successful and last failed runs of an agent to identify what ch
 Build a new web scraping agent from a natural language description using the AI agent builder. Calls start_agent_build, which waits internally for the build to complete and returns the agentId directly. The agent is saved to the workspace automatically once the AI completes the build.
 
 - `prompt` (required): What you want to scrape or automate, in your own words. Keep it as close to your natural phrasing as possible — the agent builder infers technical details (pagination, lazy-load, output format, etc.) server-side. Must be between 10 and 5000 characters.
-- `spaceName`: Optional name of the space (a folder of agents) to save the agent to. If omitted, the agent is saved to the caller's Personal agents.
+- `spaceName`: Optional name of the space (a folder of agents) to save the agent to; it is created if it does not exist. If omitted, the agent is saved to the caller's Personal agents.
 
 ## inspect-agent-draft
 
