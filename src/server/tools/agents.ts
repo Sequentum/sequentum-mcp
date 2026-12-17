@@ -365,18 +365,19 @@ const restore_agent_version: ToolHandler = async (args, { apiClient }) => {
 /**
  * Renames one agent and returns only its id, name, spaceId and configType: the
  * Control Center answers with the full agent, whose base64 image alone is tens of KB, which a
- * bulk rename would repeat for every agent. The endpoint answers a bare 404 for every access
- * failure, including an agent the caller can read but whose space they cannot write, so the
- * 404 is reworded to say both. 400s carry the Control Center's reason and pass through.
+ * bulk rename would repeat for every agent. The endpoint answers a 404 with no reason for every
+ * access failure, including an agent the caller can read but whose space they cannot write, so
+ * that 404 is reworded to say both. A 404 that carries a reason, such as the Control Center's
+ * "Resource not found" for a route it does not serve, passes through, and so do 400s.
  */
 const rename_agent: ToolHandler = async (args, { apiClient }) => {
   const agentId = validateNumber(args, "agentId", { min: 1, integer: true })!;
-  const name = validateString(args, "name")!;
+  const newName = validateString(args, "name")!;
   let agent: AgentApiModel;
   try {
-    agent = await apiClient.renameAgent(agentId, name);
+    agent = await apiClient.renameAgent(agentId, newName);
   } catch (error) {
-    if (error instanceof ApiRequestError && error.isNotFound) {
+    if (error instanceof ApiRequestError && error.isNotFound && hasNoReason(error)) {
       throw new ApiRequestError(
         404,
         error.statusText,
@@ -387,9 +388,20 @@ const rename_agent: ToolHandler = async (args, { apiClient }) => {
     throw error;
   }
   // Not `updated`: the Control Center does not change it on a rename, so it would show an old time.
-  const { id, spaceId, configType } = agent;
-  return structuredResult({ id, name: agent.name, spaceId, configType });
+  const { id, name, spaceId, configType } = agent;
+  return structuredResult({ id, name, spaceId, configType });
 };
+
+/**
+ * True when a 404's message carries no reason of its own: empty, ASP.NET's ProblemDetails title
+ * "Not Found", the reason phrase, or the API client's default for an empty body
+ * ("API Error 404: Not Found", or "API Error 404: " when the reason phrase is missing, as over
+ * HTTP/2). Matched like forbiddenReason in spaces.ts.
+ */
+function hasNoReason(error: ApiRequestError): boolean {
+  const message = error.message.trim();
+  return !message || message === "Not Found" || message === error.statusText.trim() || message.startsWith("API Error 404");
+}
 
 export const agentToolHandlers: Record<string, ToolHandler> = {
   list_agents,

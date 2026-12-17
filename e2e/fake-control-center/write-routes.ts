@@ -64,22 +64,23 @@ export function registerWriteRoutes(app: Express, state: FakeState): void {
       return;
     }
     const name = String((req.body as { Name?: unknown } | undefined)?.Name ?? "").trim();
-    const taken = state.agents.some(
+    const taken = state.agents.find(
       (a) =>
         a !== agent &&
         (a.spaceId ?? null) === (agent.spaceId ?? null) &&
         String(a.name).toLowerCase() === name.toLowerCase()
     );
     if (taken) {
+      // The Control Center names the agent that holds the name, in that agent's letter case.
       res.status(400).json({
         statusCode: 400,
         statusDescription: "BadRequest",
-        message: `An Agent named '${name}' already exists in this space.`,
+        message: `An agent named '${taken.name}' already exists. Agent names must be unique (names are not case-sensitive).`,
       });
       return;
     }
+    // Not `updated`: the Control Center does not change it on a rename.
     agent.name = name;
-    agent.updated = new Date().toISOString();
     res.json(agent);
   });
 

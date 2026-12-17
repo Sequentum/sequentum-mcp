@@ -48,8 +48,15 @@ describe("rename_agent", () => {
     expect(renameAgent).toHaveBeenCalledWith(101, "  Shop prices  ");
   });
 
-  it("explains a 404 as not found or no write access to the agent's space", async () => {
-    const notFound = new ApiRequestError(404, "Not Found", "", "/api/v1/agent/101/name");
+  it.each([
+    ["an empty message", "", "Not Found"],
+    ["the client's default for an empty body", "API Error 404: Not Found", "Not Found"],
+    ["a ProblemDetails title only", "Not Found", "Not Found"],
+    // HTTP/2, and some proxies, carry no reason phrase.
+    ["no reason phrase and an empty body", "API Error 404: ", ""],
+    ["no reason phrase and a ProblemDetails title", "Not Found", ""],
+  ])("explains a 404 with %s as not found or no write access to the agent's space", async (_label, message, statusText) => {
+    const notFound = new ApiRequestError(404, statusText, message, "/api/v1/agent/101/name");
     const error = await rename_agent({ agentId: 101, name: "Shop prices daily" }, rejecting(notFound)).catch(
       (e: unknown) => e
     );
@@ -58,9 +65,23 @@ describe("rename_agent", () => {
     );
   });
 
+  it("passes a 404 that carries a message through, such as a Control Center without the endpoint", async () => {
+    const missingRoute = new ApiRequestError(
+      404,
+      "Not Found",
+      "Resource not found: /api/v1/agent/101/name",
+      "/api/v1/agent/101/name"
+    );
+    const error = await rename_agent({ agentId: 101, name: "Shop prices daily" }, rejecting(missingRoute)).catch(
+      (e: unknown) => e
+    );
+    expect(error).toBe(missingRoute);
+    expect(textOf(formatToolError(error))).toBe("Not Found: Resource not found: /api/v1/agent/101/name");
+  });
+
   it.each([
     "Only Agents can be renamed with this endpoint.",
-    "An Agent named 'Price watch' already exists.",
+    "An agent named 'Price watch' already exists. Agent names must be unique (names are not case-sensitive).",
   ])("passes the Control Center's 400 message %j through", async (message) => {
     const badRequest = new ApiRequestError(400, "Bad Request", message, "/api/v1/agent/101/name");
     const error = await rename_agent({ agentId: 101, name: "Price watch" }, rejecting(badRequest)).catch(

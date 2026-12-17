@@ -210,9 +210,9 @@ What is my personal agent count?
 
 Rename an agent, one agent per call. Only the name changes: the agent keeps its id, its runs, schedules, versions and access settings. Requires the `agents:write` scope.
 
-Renaming an agent to its current name succeeds and changes nothing. A change of letter case only, such as `prices` to `Prices`, is allowed. Names are unique within the agent's space, or among the owner's Personal agents, and are not case-sensitive. An archived agent keeps its name, so its name stays taken; it must be restored before it can be renamed. Templates, commands and shared files cannot be renamed with this tool.
+Renaming an agent to its current name succeeds and changes nothing. A change of letter case only, such as `prices` to `Prices`, is allowed. Names are unique, not case-sensitive, among everything in the agent's space: its agents, templates, commands and shared files. For a Personal agent, they are unique among everything its owner keeps outside a space. An archived agent keeps its name, so its name stays taken; it must be restored before it can be renamed. Templates, commands and shared files cannot be renamed with this tool.
 
-From the agent's next run, everything built from its name uses the new name. If the agent has no Export Name, its export table name is the agent name, so it changes, and change tracking starts over: the next run reports every record as new. Default output file names, `{ConfigName}` in file name patterns and destination folders, and email subjects that use the agent name change too. Files already delivered keep their names.
+From the agent's next run, everything built from its name uses the new name. If the agent has no Export Name, its export table name is the agent name, so it changes, and if the agent uses change tracking, it starts over: the next run reports every record as new. Default output file names, `{ConfigName}` in file name patterns and destination folders, and email subjects that use the agent name change too. Files already delivered keep their names.
 
 When the user names the agent instead of giving its id, find it with `search_agents`; if more than one agent matches, ask which one. To rename many agents, for example every agent in a space, the client lists them with `get_space_agents` (or `list_agents` without `spaceId` for Personal agents) and calls `rename_agent` once per agent; the `rename-agents` skill walks through it.
 
@@ -221,7 +221,7 @@ When the user names the agent instead of giving its id, find it with `search_age
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `agentId` | number | Yes | The ID of the agent to rename. Use `search_agents`, `get_space_agents` or `list_agents` to find it. |
-| `name` | string | Yes | The new name. Leading and trailing spaces are removed. It must include letters or numbers, be at most 255 characters, and be unique within the agent's space, or among the owner's Personal agents (not case-sensitive). |
+| `name` | string | Yes | The new name. Leading and trailing spaces are removed. It must include letters or numbers, be at most 255 characters, and be unique, not case-sensitive, among everything in the agent's space, or for a Personal agent among everything its owner keeps outside a space. |
 
 #### Returns
 

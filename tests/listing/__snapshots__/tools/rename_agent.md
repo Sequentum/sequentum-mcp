@@ -16,7 +16,7 @@ Title: Rename Agent
 
 ## Description
 
-Rename an agent. Renames one agent per call; to rename several, call it once per agent. Only the name changes: the agent keeps its id, runs, schedules, versions and access. Renaming an agent to its current name changes nothing, and a change of letter case only is allowed. Names are unique within the agent's space (a folder of agents), or among the owner's Personal agents, and are not case-sensitive. An archived agent must be restored first. Templates, commands and shared files cannot be renamed. If the agent has no Export Name, its export table name changes from its next run and change tracking starts over, reporting every record as new. If more than one agent matches the name the user gave, ask which one before renaming. Answers: 'Rename the Amazon prices agent to amazon_prices', 'Call agent 1234 competitors_daily', 'Add a home_ prefix to every agent in the Retail space'. To rename many agents, follow the rename-agents skill. Returns: The renamed agent's id, name, spaceId (null for a Personal agent) and configType.
+Rename an agent. Renames one agent per call; to rename several, call it once per agent. Only the name changes: the agent keeps its id, runs, schedules, versions and access. Renaming an agent to its current name changes nothing, and a change of letter case only is allowed. Names are unique, not case-sensitive, among everything in the agent's space (a folder of agents): its agents, templates, commands and shared files; for a Personal agent, among everything its owner keeps outside a space. An archived agent must be restored first. Templates, commands and shared files cannot be renamed. If the agent has no Export Name, its export table name changes from its next run, and if the agent uses change tracking, it starts over, reporting every record as new. If more than one agent matches the name the user gave, ask which one before renaming. Answers: 'Rename the Amazon prices agent to amazon_prices', 'Call agent 1234 competitors_daily', 'Add a home_ prefix to every agent in the Retail space'. To rename many agents, follow the rename-agents skill. Returns: The renamed agent's id, name, spaceId (null for a Personal agent) and configType.
 
 ## inputSchema
 
@@ -30,7 +30,7 @@ Rename an agent. Renames one agent per call; to rename several, call it once per
     },
     "name": {
       "type": "string",
-      "description": "The new name. Leading and trailing spaces are removed. It must include letters or numbers, be at most 255 characters, and be unique within the agent's space, or among the owner's Personal agents (not case-sensitive)."
+      "description": "The new name. Leading and trailing spaces are removed. It must include letters or numbers, be at most 255 characters, and be unique, not case-sensitive, among everything in the agent's space, or for a Personal agent among everything its owner keeps outside a space."
     }
   },
   "required": [

@@ -54,7 +54,9 @@ describe.each(ERAS)("rename_agent on %s", (era) => {
   it("refuses a name another agent in the same space has, in any case, with the Control Center's message", async () => {
     const result = await rename(IDS.agent, "PRICE WATCH");
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain("An Agent named 'PRICE WATCH' already exists in this space.");
+    expect(textOf(result)).toContain(
+      "An agent named 'price watch' already exists. Agent names must be unique (names are not case-sensitive)."
+    );
   });
 
   it("returns the name trimmed", async () => {
