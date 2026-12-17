@@ -125,6 +125,7 @@ An autonomous agent with no browser can register itself on behalf of a user inst
 
 There are no refresh tokens in this flow: when the access token expires, exchange the identity assertion again. Each exchange returns a new identity assertion and replaces the one you sent, so store the new one every time; the old one stops working shortly after. To try it against QA, see [docs/oauth-scope-probe.md](./docs/oauth-scope-probe.md#the-authmd-path).
 
+<!-- The sequentum-mcp npm deprecation notice links to this id; do not remove it. -->
 <a id="deprecated-stdio-and-api-key-auth"></a>
 
 ## Local stdio mode (removed)
