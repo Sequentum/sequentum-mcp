@@ -36,6 +36,7 @@ const EXPECTED_TOOL_SCOPES: Record<string, readonly string[]> = {
     "enable_agent_schedule",
     "disable_agent_schedule",
     "stop_agent_build",
+    "rename_agent",
   ]),
   ...forEach("runs:read", [
     "get_agent_runs",
