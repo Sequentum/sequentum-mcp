@@ -249,14 +249,26 @@ const ARG_LABELS: Readonly<Record<string, string>> = {
  *
  * The list_spaces fallback exists because the Control Center's search by name matches exact
  * letter case, while create_space's duplicate check ignores it: without the fallback a name
- * typed in another case is not found and then refused as taken.
+ * typed in another case is not found and then refused as taken. It also ignores surrounding spaces,
+ * because names stored before they were trimmed are still taken for create_space, and two spaces
+ * differing only in case can both exist from before the duplicate check ignored case. Personal is
+ * checked after both lookups: a real space may carry that name, and then the user is asked whether
+ * they mean it or their own Personal agents, since a move into a space cannot be undone. Every create_space refusal ends
+ * in a stop with a reason: the admin check runs before the duplicate check, so a non-admin can be
+ * refused for a space that exists but is not shared with them.
  */
 export const SPACE_RESOLUTION_STEPS =
   `   - Use search_space_by_name with the name the user gave. It can miss a space whose name differs only in letter case.\n` +
-  `   - If it finds nothing, use list_spaces and take the space whose name matches ignoring letter case.\n` +
-  `   - If there is still no match, use create_space with the name the user gave. ` +
-  `If create_space says the name is already taken, use list_spaces again and take the space whose name matches ignoring letter case. ` +
-  `If create_space is refused because the user is not an organization administrator, tell the user and stop.\n`;
+  `   - If it finds nothing, use list_spaces and take the space whose name matches ignoring letter case and surrounding spaces. ` +
+  `If several spaces match, ask the user which one they meant.\n` +
+  `   - If the user named Personal, they usually mean the caller's Personal agents, which are not a space. ` +
+  `If a space named Personal was found, ask the user which they mean. If none was found, do not create a space: never create a space called Personal.\n` +
+  `   - If there is still no match, use create_space with the name the user gave.\n` +
+  `   - If create_space says the name is already taken, use list_spaces again and take the space whose name matches ignoring letter case and surrounding spaces. ` +
+  `If there is still no match, tell the user that a space with that name exists but could not be found, and stop.\n` +
+  `   - If create_space is refused because the user is not an organization administrator, tell the user that only an administrator can create a space, ` +
+  `and that a space with that name may already exist without being shared with them, and stop.\n` +
+  `   - If create_space refuses the name for any other reason, tell the user the reason it gave, and stop.\n`;
 
 /**
  * Status-branch guidance shared by both Agent Builder workflows. Each line maps one

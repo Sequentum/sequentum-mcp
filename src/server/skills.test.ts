@@ -102,7 +102,7 @@ describe("the workflow skills under SKILLS_ROOT", () => {
   // Tokens that look like tool names (a known verb prefix plus snake_case) but are not tools.
   // Keep this empty unless a skill truly needs such a word; prefer rewording the skill.
   const NOT_TOOL_NAMES: readonly string[] = [];
-  const TOOL_VERB = /^(?:get|list|search|start|stop|kill|delete|create|update|enable|disable|restore|run)_/;
+  const TOOL_VERB = /^(?:get|list|search|start|stop|kill|delete|create|update|enable|disable|restore|run|move|rename)_/;
 
   let skills: WorkflowSkills;
   beforeAll(async () => {
@@ -191,13 +191,40 @@ describe("the workflow skills under SKILLS_ROOT", () => {
     const body = skills.bodies.get("organize-agents")!;
     expect(body).toContain(SPACE_RESOLUTION_STEPS);
     expect(body).toContain("search_agents");
-    expect(body).toMatch(/matches several agents or none, ask the user/);
+    expect(body).toMatch(/matches several agents or none, or its only match is an agent whose name does not contain it[^\n]*ask the user/);
+    // Personal agents are not a space: the move stops, but only after a real space named Personal was looked for.
+    expect(body).toMatch(/if the steps below find no space named Personal, or the user says they mean their Personal agents, tell the user so and stop/);
     expect(body).toContain("one move_agents_to_space call");
-    expect(body).toMatch(/nothing moved except the agents listed under moved/);
+    // A move split over several calls is all-or-nothing per call, not for the whole request.
+    expect(body).toMatch(/Each call is all-or-nothing on its own: when its failed list is not empty, nothing in that call moved except the agents listed under moved/);
+    // The busy reply is one of the three outcomes the tool says to repeat.
+    expect(body).toMatch(/timeout, server error or busy reply/);
     expect(body).toContain("get_space_agents");
     expect(body).toMatch(/If the user named no agents/);
     // Space resolution comes before any agent lookup or move.
+    expect(body.indexOf("create_space")).toBeLessThan(body.indexOf("search_agents"));
     expect(body.indexOf("create_space")).toBeLessThan(body.indexOf("move_agents_to_space"));
+  });
+
+  it("SPACE_RESOLUTION_STEPS stops with a reason on every create_space refusal", () => {
+    // Taken, yet no space of that name in list_spaces: a hidden space, or one differing only in spacing.
+    expect(SPACE_RESOLUTION_STEPS).toMatch(/already taken[^\n]*If there is still no match, tell the user[^\n]*and stop/);
+    // A non-admin is refused before the duplicate check, so the space may exist without being shared.
+    expect(SPACE_RESOLUTION_STEPS).toMatch(/not an organization administrator[^\n]*may already exist without being shared with them/);
+    expect(SPACE_RESOLUTION_STEPS).toMatch(/refuses the name for any other reason, tell the user the reason it gave, and stop/);
+  });
+
+  it("SPACE_RESOLUTION_STEPS finds a real space named Personal, legacy spacing and case twins before creating", () => {
+    // A legacy name stored with surrounding spaces is taken for create_space but missed by an exact compare.
+    expect(SPACE_RESOLUTION_STEPS).not.toMatch(/matches ignoring letter case\./);
+    expect(SPACE_RESOLUTION_STEPS).toMatch(/matches ignoring letter case and surrounding spaces/);
+    // Spaces that differ only in case can both exist from before the case-insensitive duplicate check.
+    expect(SPACE_RESOLUTION_STEPS).toMatch(/If several spaces match, ask the user which one they meant/);
+    // Personal is checked after the lookups (a real space may carry that name) and before create_space.
+    // A space named Personal may exist, but the user may mean their own Personal agents: ask rather than guess.
+    expect(SPACE_RESOLUTION_STEPS).toMatch(/If the user named Personal[^\n]*If a space named Personal was found, ask the user which they mean[^\n]*never create a space called Personal/);
+    expect(SPACE_RESOLUTION_STEPS.indexOf("named Personal")).toBeGreaterThan(SPACE_RESOLUTION_STEPS.indexOf("use list_spaces"));
+    expect(SPACE_RESOLUTION_STEPS.indexOf("named Personal")).toBeLessThan(SPACE_RESOLUTION_STEPS.indexOf("use create_space"));
   });
 
   it("build-agent-from-prompt finds or creates the named space before building, and otherwise saves to Personal", () => {
@@ -205,6 +232,9 @@ describe("the workflow skills under SKILLS_ROOT", () => {
     expect(body).toContain(SPACE_RESOLUTION_STEPS);
     expect(body).toContain("pass its id as spaceId to start_agent_build");
     expect(body).toContain("saved to the caller's Personal agents");
+    expect(body).toMatch(/named Personal and no space has that name, or they say they mean their Personal agents, omit spaceId/);
+    // The Personal case comes before the resolution steps, so a refused create_space cannot fall through to it.
+    expect(body.indexOf("saved to the caller's Personal agents")).toBeLessThan(body.indexOf("search_space_by_name"));
     expect(body.indexOf("create_space")).toBeLessThan(body.indexOf("Use start_agent_build"));
   });
 

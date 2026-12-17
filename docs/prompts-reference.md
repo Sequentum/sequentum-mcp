@@ -193,12 +193,13 @@ Organize agents into a space (a folder of agents): finds the space or creates it
 
 1. Finds the space:
    - Uses `search_space_by_name`. The search can miss a space whose name differs only in letter case.
-   - If nothing is found, uses `list_spaces` and takes the space whose name matches ignoring letter case.
-   - If there is still no match, uses `create_space`. If the name is already taken, looks the space up in `list_spaces` again, ignoring letter case. If the user is not an organization administrator, says so and stops.
+   - If nothing is found, uses `list_spaces` and takes the space whose name matches ignoring letter case and surrounding spaces, asking the user if several match.
+   - If the user named Personal: when a space of that name was found, asks whether they mean it or their own Personal agents; otherwise, or if they mean their Personal agents, stops, since agents cannot be moved back to the caller's Personal agents, which are not a space. No space called Personal is created.
+   - If there is still no match, uses `create_space`. If the name is already taken, looks the space up in `list_spaces` again, ignoring letter case and surrounding spaces, and stops if it is still not found. If the user is not an organization administrator, says that only an administrator can create a space and that one with that name may exist without being shared with them, and stops. Any other refusal is reported with its reason, and the workflow stops.
 2. If no agents were named, reports the space and stops, offering to build an agent into it with [`build-agent-from-prompt`](#build-agent-from-prompt) or to move named agents.
-3. Uses `search_agents` for each name. If a name matches several agents or none, asks the user which they meant, in one message, before moving anything.
-4. Moves every agent with one `move_agents_to_space` call (more than 50 agents are split across calls).
-5. Reports the agents under `moved`, `alreadyThere` and `failed` with each reason. The move is all-or-nothing: when `failed` is not empty, nothing moved except the agents listed under `moved`. After a timeout or server error with no lists, repeats the same call once, which is safe.
+3. Uses `search_agents` for each name; it also matches descriptions. If a name matches several agents or none, or its only match is an agent whose name does not contain it, asks the user which they meant, in one message, before moving anything.
+4. Moves every agent with one `move_agents_to_space` call (more than 50 agents are split across calls, and each call succeeds or fails on its own).
+5. Reports the agents under `moved`, `alreadyThere` and `failed` with each reason. Each call is all-or-nothing: when its `failed` list is not empty, nothing in that call moved except the agents listed under `moved`. After a timeout, server error or busy reply with no lists, repeats the same call once, which is safe.
 6. Uses `get_space_agents` to confirm and show the agents now in the space.
 
 #### Example Invocations
@@ -346,7 +347,7 @@ Build a new web scraping agent from a natural language description using the AI 
 
 #### Workflow
 
-1. *(If `spaceName` provided)* Resolves the name to a `spaceId` the same way as [`organize-agents`](#organize-agents): `search_space_by_name`, then `list_spaces` ignoring letter case, then `create_space` if the space does not exist.
+1. *(If `spaceName` provided)* Resolves the name to a `spaceId` the same way as [`organize-agents`](#organize-agents): `search_space_by_name`, then `list_spaces` ignoring letter case, then `create_space` if the space does not exist. If `create_space` refuses, reports why and stops rather than building into Personal. With no `spaceName`, or with Personal when no space has that name or the user says they mean their Personal agents, the agent is saved to the caller's Personal agents; when a space named Personal exists, the user is asked which they mean.
 2. Uses `start_agent_build` with the given `prompt` (and `spaceId` if resolved). The tool returns within about 45 seconds with a status card and a `sessionId`. While `done` is false, the model tells the user the stage in one line (and shows the rows the first time a card has rows from a test run) and calls `get_agent_build_status` with `waitSeconds: 45`, until `done` is true. The build keeps running even if a call is cut off. The final status is handled as follows:
    - `completed` → agent was saved successfully. Reports `agentId` and `agentName` to the user. Done -- stops polling.
    - `ready` → agent exists but may not be fully saved yet. Reports `agentId` and `agentName`. Stops polling -- no further action required.

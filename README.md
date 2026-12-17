@@ -230,7 +230,7 @@ content see no difference. The seven acknowledgement-only tools (`stop_agent`, `
 
 ## Available Prompts
 
-The server includes 11 reusable prompt templates that guide the AI through common multi-step workflows. See the [Prompts Reference](./docs/prompts-reference.md) for detailed documentation.
+The server includes 12 reusable prompt templates that guide the AI through common multi-step workflows. See the [Prompts Reference](./docs/prompts-reference.md) for detailed documentation.
 
 <!-- BEGIN AUTO GENERATED PROMPTS -->
 
@@ -256,7 +256,7 @@ The server includes 11 reusable prompt templates that guide the AI through commo
 
 ## Available Skills
 
-The server also serves 17 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a short instruction file that tells the AI how to do a task well. A client that supports the extension loads a skill when it is relevant to what you ask. Claude Code does not load skills from MCP servers (checked with version 2.1.351): start the prompt of the same name instead, for example `/mcp__<server name>__organize-agents`, which carries the skill's full text. Other clients keep using the 12 prompts above, and can read any skill through `resources/list` and `resources/read` on `skill://<name>/SKILL.md`; no scope is required. Must-follow rules stay in the tool descriptions and the server instructions, so a client that never loads a skill still gets them.
+The server also serves 17 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a short instruction file that tells the AI how to do a task well. A client that supports the extension loads a skill when it is relevant to what you ask. Claude Code does not load skills from MCP servers (checked with version 2.1.351): start the prompt of the same name instead (each workflow skill has one), for example `/mcp__<server name>__organize-agents`, which carries the skill's full text. Other clients keep using the 12 prompts above, and can read any skill through `resources/list` and `resources/read` on `skill://<name>/SKILL.md`; no scope is required. Must-follow rules stay in the tool descriptions and the server instructions, so a client that never loads a skill still gets them.
 
 | Skill | Kind | Purpose |
 |-------|------|---------|
