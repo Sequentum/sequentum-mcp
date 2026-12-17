@@ -156,16 +156,17 @@ How much did I spend on server time vs exports last week?
 
 ## Available Tools
 
-The Sequentum MCP Server provides 46 tools across 9 categories for interacting with the Sequentum platform. See the [Tool Reference](./docs/tool-reference.md) for detailed documentation.
+The Sequentum MCP Server provides 47 tools across 9 categories for interacting with the Sequentum platform. See the [Tool Reference](./docs/tool-reference.md) for detailed documentation.
 
 <!-- BEGIN AUTO GENERATED TOOLS -->
 
-- **Agent Management** (5 tools)
+- **Agent Management** (6 tools)
   - [`list_agents`](docs/tool-reference.md#list_agents)
   - [`get_agent`](docs/tool-reference.md#get_agent)
   - [`search_agents`](docs/tool-reference.md#search_agents)
   - [`get_agent_search_count`](docs/tool-reference.md#get_agent_search_count)
   - [`get_personal_agent_count`](docs/tool-reference.md#get_personal_agent_count)
+  - [`rename_agent`](docs/tool-reference.md#rename_agent)
 - **Run Management** (7 tools)
   - [`get_agent_runs`](docs/tool-reference.md#get_agent_runs)
   - [`get_agent_run_summary`](docs/tool-reference.md#get_agent_run_summary)
@@ -220,7 +221,7 @@ The Sequentum MCP Server provides 46 tools across 9 categories for interacting w
 
 ## Structured output
 
-39 of the 46 tools declare an `outputSchema` and return `structuredContent` next to the usual
+40 of the 47 tools declare an `outputSchema` and return `structuredContent` next to the usual
 text block (MCP 2026-07-28). The text block is unchanged, so clients that ignore structured
 content see no difference. The seven acknowledgement-only tools (`stop_agent`, `kill_agent`,
 `delete_run`, `restore_agent_version`, `delete_agent_schedule`, `enable_agent_schedule`,
