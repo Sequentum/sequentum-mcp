@@ -187,21 +187,33 @@ Error: API Error 404: Not Found
 
 ### API Error 429: Too Many Requests
 
-**Error:** one of
+**Error:** usually one of
 
 ```
 Rate Limited: The Sequentum API rate limit has been reached. Try again in 30 seconds.
 ```
 
+```json
+{"jsonrpc":"2.0","error":{"code":-32010,"message":"Too many requests. Please slow down."},"id":null}
 ```
-HTTP 429, JSON-RPC error -32010: Too many requests. Please slow down.
-```
+
+The second is the body of an HTTP `429` from the MCP server; clients show it in their own words.
+The Sequentum API limit can also show up as:
+
+- `Failed to read resource sequentum://...: Rate limit exceeded. Please try again later.` when
+  reading an MCP resource;
+- a build status card saying "Could not read the build status during this check", from
+  `start_agent_build` or `get_agent_build_status`;
+- with MCP Tasks, `tasks/get` answering "Build status is temporarily unavailable; keep polling.",
+  and `tasks/cancel` failing with "Could not cancel the build";
+- a tool timeout, on clients that end tool calls after about a minute (see the retries below).
 
 **Cause:** One of two rate limits was hit, each 100 requests per 60-second window:
 
 - **Sequentum API** (`Rate Limited`): counted per credential. Through MCP, the credential is your
   client's OAuth access token, so each connected client has its own budget, separate from REST
-  API calls made with an API key, even on the same account. Reads, updates and deletes retry
+  API calls made with an API key, even on the same account. Sessions, conversations or workers
+  that share one connection share its budget. Reads, updates and deletes retry
   first (see below), so they often just take longer, and may outlast a client that ends tool
   calls after about a minute.
 - **MCP server** (`-32010`): counted per IP address the MCP server sees, shared by every client
@@ -216,10 +228,12 @@ Each tool call, `sequentum://` resource read and `tasks/cancel` is one API reque
 - `start_agent_build`, when it waits for the build (the default), makes 1 request to start it
   plus up to about 13 status checks. With `waitForCompletion` set to `false` it makes only the 1
   request. When your client uses MCP Tasks and the server offers them, it does not wait either,
-  and each `tasks/get` poll is one request.
+  and each `tasks/get` poll is one request. The server asks clients to poll every 5 seconds:
+  about 12 requests a minute for each running build, more if the client polls faster.
 - Reads, updates and deletes, resource reads included, are retried up to 3 times when the API
   answers `429`, `502`, `503` or `504`, or times out, and each retry is another request: up to 4
-  per call. Renames, and tools that start, stop, kill, create, enable, disable, restore, move or
+  per call. After a `429`, each retry first waits as long as the API asks, up to 30 seconds, so
+  the call can take over a minute to fail. Renames, and tools that start, stop, kill, create, enable, disable, restore, move or
   run something, send their request once.
 - Reading a `skill://` resource makes no API request.
 
@@ -229,9 +243,12 @@ Each tool call, `sequentum://` resource read and `tasks/cancel` is one API reque
    `Retry-After` gives, or a minute when neither gives one. A call that timed out on your client
    may still complete, so check before repeating an update or delete
 2. **Reduce request frequency** if running automated scripts
-3. **Give each worker its own connection** (its own OAuth token) to get separate API budgets;
-   workers behind one IP address still share the MCP server limit
-4. **Use pagination** with `pageIndex` and `recordsPerPage` to reduce data per request
+3. **Give each worker its own connection** (its own OAuth sign-in) to get separate API budgets;
+   workers behind one IP address still share the MCP server limit. Signing in, token refreshes
+   and client registrations are rate-limited too, so set connections up ahead of time and start
+   workers a few at a time rather than all at once
+4. **Use larger pages**: raise `recordsPerPage` (`list_agents` takes up to 100, default 50) so a
+   list takes fewer requests
 
 ---
 
