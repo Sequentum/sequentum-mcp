@@ -2310,6 +2310,43 @@ describe("SequentumApiClient", () => {
     });
   });
 
+  describe("renameAgent", () => {
+    it("PUTs { Name } to /api/v1/agent/{agentId}/name and returns the 200 body", async () => {
+      const renamed = { id: 101, name: "Shop prices daily", spaceId: 945, configType: 1 };
+      vi.mocked(fetch).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => renamed,
+      } as Response);
+
+      const result = await client.renameAgent(101, "Shop prices daily");
+
+      const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://api.example.com/api/v1/agent/101/name");
+      expect(init.method).toBe("PUT");
+      expect(JSON.parse(init.body as string)).toEqual({ Name: "Shop prices daily" });
+      expect(result).toEqual(renamed);
+    });
+
+    it("is not retried on 503", async () => {
+      client = authedClient(mockBaseUrl, 30000, 3);
+      (client as any).baseDelayMs = 0;
+      (client as any).maxDelayMs = 0;
+      vi.mocked(fetch).mockResolvedValue({
+        ok: false,
+        status: 503,
+        statusText: "Service Unavailable",
+        text: async () => "",
+      } as Response);
+
+      const error = await client.renameAgent(101, "Shop prices daily").catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiRequestError);
+      expect((error as ApiRequestError).statusCode).toBe(503);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("renameSpace", () => {
     it("PUTs { Name } to /api/v1/spaces/{spaceId}/name and returns the 200 body", async () => {
       const renamed = { id: 950, name: "Leads", organizationId: 1 };

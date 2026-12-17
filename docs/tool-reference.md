@@ -1,6 +1,6 @@
 # Tool Reference
 
-The Sequentum MCP Server provides 46 tools across 9 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
+The Sequentum MCP Server provides 47 tools across 9 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
 
 > **Pagination:** Tools that return lists (`list_agents`, `get_agent_runs`, `get_credit_history`, `get_agents_usage`, `get_agent_runs_cost`) support pagination via `pageIndex` (1-based) and `recordsPerPage`. When the result is paginated, the response includes the total count so you know if more pages are available.
 
@@ -14,6 +14,7 @@ The Sequentum MCP Server provides 46 tools across 9 categories for managing web 
 | [`search_agents`](#search_agents) | Search agents by name or description |
 | [`get_agent_search_count`](#get_agent_search_count) | Get the exact number of agents matching a search term |
 | [`get_personal_agent_count`](#get_personal_agent_count) | Get the number of agents in the user's personal space |
+| [`rename_agent`](#rename_agent) | Rename an agent |
 | **Run Management** | |
 | [`get_agent_runs`](#get_agent_runs) | Get execution history for an agent |
 | [`get_agent_run_summary`](#get_agent_run_summary) | Get exact run totals for an agent, with a per-status breakdown |
@@ -201,6 +202,47 @@ An object with `totalCount`, the number of personal agents. The total excludes a
 ```
 How many agents do I have in Personal?
 What is my personal agent count?
+```
+
+---
+
+### rename_agent
+
+Rename an agent, one agent per call. Only the name changes: the agent keeps its id, its runs, schedules, versions and access settings. Requires the `agents:write` scope.
+
+Renaming an agent to its current name succeeds and changes nothing. A change of letter case only, such as `prices` to `Prices`, is allowed. Names are unique, not case-sensitive, among everything in the agent's space: its agents, templates, commands and shared files. For a Personal agent, they are unique among everything its owner keeps outside a space. An archived agent keeps its name, so its name stays taken; it must be restored before it can be renamed. Templates, commands and shared files cannot be renamed with this tool.
+
+From the agent's next run, everything built from its name uses the new name. If the agent has no Export Name, its export table name is the agent name, so it changes, and if the agent uses change tracking, it starts over: the next run reports every record as new. Default output file names, `{ConfigName}` in file name patterns and destination folders, and email subjects that use the agent name change too. Files already delivered keep their names.
+
+When the user names the agent instead of giving its id, find it with `search_agents`; if more than one agent matches, ask which one. To rename many agents, for example every agent in a space, the client lists them with `get_space_agents` (or `list_agents` without `spaceId` for Personal agents) and calls `rename_agent` once per agent; the `rename-agents` skill walks through it.
+
+#### Parameters
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `agentId` | number | Yes | The ID of the agent to rename. Use `search_agents`, `get_space_agents` or `list_agents` to find it. |
+| `name` | string | Yes | The new name. Leading and trailing spaces are removed. It must include letters or numbers, be at most 255 characters, and be unique, not case-sensitive, among everything in the agent's space, or for a Personal agent among everything its owner keeps outside a space. |
+
+#### Returns
+
+The renamed agent's `id`, `name`, `spaceId` (null for a Personal agent) and `configType`. The agent's image, documentation and other details are left out; use `get_agent` for them.
+
+#### Errors
+
+| Condition | What happens |
+|-----------|-------------|
+| `agentId` or `name` missing | A tool error saying which is required, before the Control Center is called |
+| Name empty, invalid, longer than 255 characters, or already used in the space | The Control Center's message naming the rule, starting `API Error (400): ` |
+| The agent is archived | `API Error (400): ` followed by the Control Center's message asking to restore it first |
+| The id is a template, command or shared file | `API Error (400): Only Agents can be renamed with this endpoint.` |
+| Agent not found, or the caller has no write access to its space | `Not Found: Agent 1234 was not found, or you don't have write access to its space.` |
+
+#### Example Prompts
+
+```
+Rename the Amazon prices agent to amazon_prices
+Call agent 1234 competitors_daily
+Add a home_ prefix to every agent in the Retail space
 ```
 
 ---
