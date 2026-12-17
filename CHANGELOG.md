@@ -78,11 +78,17 @@
 - **`/health` reports whether MCP Tasks are on** (`"tasks": true` or `false`), and the startup log
   line says `tasks=enabled` or `tasks=disabled`, so a deployment's `MCP_TASKS_ENABLED` setting can be
   checked with one request.
-- **The server serves 16 skills over the MCP skills extension (`io.modelcontextprotocol/skills`).**
-  Eleven workflow skills, one per prompt, and five reference skills with no prompt: `credit-usage`,
+- **The server serves 17 skills over the MCP skills extension (`io.modelcontextprotocol/skills`).**
+  Twelve workflow skills, one per prompt, and five reference skills with no prompt: `credit-usage`,
   `run-inputs`, `run-outcomes`, `run-troubleshooting` and `schedule-editing`. The skill files are
   listed in `resources/list` as `skill://<name>/SKILL.md`, with a `skill://{+path}` template, and any
-  client can read them without a scope. Claude and Claude Code load them when relevant.
+  client can read them without a scope. A client that supports the extension loads them when
+  relevant; Claude Code does not load skills from MCP servers, so there the prompt of the same name
+  carries the workflow skill's text.
+- **The `organize-agents` prompt and skill put agents into a space (a folder of agents).** They find
+  the named space, or create it when it does not exist, look the agents up with `search_agents`,
+  move them with one `move_agents_to_space` call and confirm with `get_space_agents`.
+  `build-agent-from-prompt` now creates a missing space the same way before building into it.
 - **`get_agent_build_status` and a finished `start_agent_build` describe the build's `sample`.** The
   Control Center's status now carries the last fresh run's columns, up to 10 rows, the page they came
   from, its pagination and a screenshot reference; the output schema, types and tool descriptions name

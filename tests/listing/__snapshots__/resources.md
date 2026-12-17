@@ -120,6 +120,14 @@ MIME type: text/markdown
 
 Use when the user has a Sequentum Agent Builder session ID and wants to know how that build is going. Checks the build status, keeps polling while it runs, and shows the finished agent.
 
+## organize-agents
+
+URI: `skill://organize-agents/SKILL.md`
+
+MIME type: text/markdown
+
+Use when the user wants to put Sequentum agents into a space (a folder of agents), or to create a space for them. Finds the space or creates it, moves the named agents into it in one call, and confirms what moved.
+
 ## run-and-monitor
 
 URI: `skill://run-and-monitor/SKILL.md`

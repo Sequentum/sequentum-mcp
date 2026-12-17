@@ -54,7 +54,7 @@ export const SUFFICIENCY_POLICY =
  */
 export const SERVER_CAPABILITY_SUMMARY =
   "Sequentum MCP server: manages Sequentum web-data extraction agents and their runs, run output files and run diagnostics, " +
-  "agent schedules, spaces (folders of agents), credits (balance, history and spending reports), " +
+  "agent schedules, spaces (folders of agents), including creating and renaming them and moving agents into them, credits (balance, history and spending reports), " +
   "and builds new agents from a natural-language prompt with Agent Builder.";
 
 /**
