@@ -120,7 +120,7 @@ An autonomous agent with no browser can register itself on behalf of a user inst
 
 1. Register with the user's email and the scopes it needs.
 2. Show the user the verification link and code. The user signs in to Sequentum, enters the code and approves.
-3. Poll until the claim completes, then exchange the identity assertion for an access token, passing `resource=https://mcp.sequentum.com`.
+3. Poll until the claim completes, then exchange the identity assertion for an access token. Leave `resource` out, as the manifest says, so the token works on both the MCP server and the Control Center API; if you do send it, it must be `https://mcp.sequentum.com`.
 4. Call `/mcp` with that token as a bearer. Scope enforcement is the same as for any other token, so a tool outside the granted scopes is answered with an HTTP 403 `insufficient_scope` challenge.
 
 There are no refresh tokens in this flow: when the access token expires, exchange the identity assertion again. Each exchange returns a new identity assertion and replaces the one you sent, so store the new one every time; the old one stops working shortly after. To try it against QA, see [docs/oauth-scope-probe.md](./docs/oauth-scope-probe.md#the-authmd-path).
@@ -346,7 +346,8 @@ exempt, as they are on the Control Center itself.
 | `API Error 401: Unauthorized` | Your sign-in was revoked or is invalid. Most clients now prompt you to sign in again automatically; if yours does not, disconnect and reconnect the Sequentum MCP server. This is expected after an MFA change on your account (MFA set up, reset or turned off, your organisation requiring MFA, or a remembered device revoked); complete the MFA prompt when you sign in again. An auth.md agent gets the same 401 and should re-run its token exchange, or register again. |
 | Asked to re-authorize, or `Insufficient Scope: This action requires the "…" scope` | The connection was not granted a permission the tool needs. The server answers such a call with an HTTP 403 `insufficient_scope` challenge naming the scopes required, and clients that support step-up authorization ask you to approve them. Otherwise, or if you see the `Insufficient Scope` message, disconnect and reconnect the Sequentum MCP server and approve the requested permissions. If it recurs right after reconnecting, the client may have cached a stale scope list — check the connector's OAuth settings. |
 | `API Error 404: Not Found` | The agent, run, or file doesn't exist, or you don't have access to it. |
-| `API Error 429: Too Many Requests` | Rate limit exceeded. Wait a moment and try again. |
+| `Rate Limited: The Sequentum API rate limit has been reached.` | The Sequentum API limit was hit: 100 requests per 60 seconds per access token. Wait the number of seconds the message gives and try again; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
+| `Too many requests. Please slow down.` (`-32010`) | The MCP server limit was hit: 100 requests per 60 seconds per client IP address. Wait for `Retry-After` and try again; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
 
 For more troubleshooting help, see the [Troubleshooting Guide](./docs/troubleshooting.md).
 
