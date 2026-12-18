@@ -235,7 +235,7 @@ content see no difference. The seven acknowledgement-only tools (`stop_agent`, `
 
 ## Available Prompts
 
-The server includes 12 reusable prompt templates that guide the AI through common multi-step workflows. See the [Prompts Reference](./docs/prompts-reference.md) for detailed documentation.
+The server includes 13 reusable prompt templates that guide the AI through common multi-step workflows. See the [Prompts Reference](./docs/prompts-reference.md) for detailed documentation.
 
 <!-- BEGIN AUTO GENERATED PROMPTS -->
 
@@ -247,6 +247,7 @@ The server includes 12 reusable prompt templates that guide the AI through commo
   - [`daily-operations-report`](docs/prompts-reference.md#daily-operations-report) -- Daily ops report across all agents
   - [`space-overview`](docs/prompts-reference.md#space-overview) -- Overview of all agents in a space
   - [`organize-agents`](docs/prompts-reference.md#organize-agents) -- Put agents into a space, creating it if needed
+  - [`rename-agents`](docs/prompts-reference.md#rename-agents) -- Rename one agent or many, previewing and confirming first
 - **Execution**
   - [`run-and-monitor`](docs/prompts-reference.md#run-and-monitor) -- Start an agent and monitor until completion
   - [`schedule-agent`](docs/prompts-reference.md#schedule-agent) -- Walk through creating a schedule
@@ -261,7 +262,7 @@ The server includes 12 reusable prompt templates that guide the AI through commo
 
 ## Available Skills
 
-The server also serves 17 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a short instruction file that tells the AI how to do a task well. A client that supports the extension loads a skill when it is relevant to what you ask. Claude Code does not load skills from MCP servers (checked with version 2.1.351): start the prompt of the same name instead (each workflow skill has one), for example `/mcp__<server name>__organize-agents`, which carries the skill's full text. Other clients keep using the 12 prompts above, and can read any skill through `resources/list` and `resources/read` on `skill://<name>/SKILL.md`; no scope is required. Must-follow rules stay in the tool descriptions and the server instructions, so a client that never loads a skill still gets them.
+The server also serves 18 skills over the MCP skills extension (`io.modelcontextprotocol/skills`). A skill is a short instruction file that tells the AI how to do a task well. A client that supports the extension loads a skill when it is relevant to what you ask. Claude Code does not load skills from MCP servers (checked with version 2.1.351): start the prompt of the same name instead (each workflow skill has one), for example `/mcp__<server name>__organize-agents`, which carries the skill's full text. Other clients keep using the 13 prompts above, and can read any skill through `resources/list` and `resources/read` on `skill://<name>/SKILL.md`; no scope is required. Must-follow rules stay in the tool descriptions and the server instructions, so a client that never loads a skill still gets them.
 
 | Skill | Kind | Purpose |
 |-------|------|---------|
@@ -271,6 +272,7 @@ The server also serves 17 skills over the MCP skills extension (`io.modelcontext
 | `daily-operations-report` | Workflow | Last 24 hours of runs, failures, records, credits and upcoming runs |
 | `space-overview` | Workflow | List a space's agents with status and recent activity |
 | `organize-agents` | Workflow | Put agents into a space, creating it if needed |
+| `rename-agents` | Workflow | Rename one agent or many, previewing and confirming first |
 | `run-and-monitor` | Workflow | Start an agent and follow it to completion |
 | `schedule-agent` | Workflow | Review an agent's schedules and set up a new one |
 | `spending-report` | Workflow | Credit balance, monthly spending and recent transactions |
@@ -346,7 +348,7 @@ exempt, as they are on the Control Center itself.
 | `API Error 401: Unauthorized` | Your sign-in was revoked or is invalid. Most clients now prompt you to sign in again automatically; if yours does not, disconnect and reconnect the Sequentum MCP server. This is expected after an MFA change on your account (MFA set up, reset or turned off, your organisation requiring MFA, or a remembered device revoked); complete the MFA prompt when you sign in again. An auth.md agent gets the same 401 and should re-run its token exchange, or register again. |
 | Asked to re-authorize, or `Insufficient Scope: This action requires the "…" scope` | The connection was not granted a permission the tool needs. The server answers such a call with an HTTP 403 `insufficient_scope` challenge naming the scopes required, and clients that support step-up authorization ask you to approve them. Otherwise, or if you see the `Insufficient Scope` message, disconnect and reconnect the Sequentum MCP server and approve the requested permissions. If it recurs right after reconnecting, the client may have cached a stale scope list — check the connector's OAuth settings. |
 | `API Error 404: Not Found` | The agent, run, or file doesn't exist, or you don't have access to it. |
-| `Rate Limited: The Sequentum API rate limit has been reached.` | The Sequentum API limit was hit: 100 requests per 60 seconds per access token. Wait the number of seconds the message gives and try again; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
+| `Rate Limited: The Sequentum API rate limit has been reached.` | The Sequentum API limit was hit: 100 requests per 60 seconds per access token. Wait the seconds the message gives, or a minute if it gives none, and try again. From `start_agent_build` with no time given, your organization has instead reached its limit on concurrent Agent Builder and Agent Editor sessions; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
 | `Too many requests. Please slow down.` (`-32010`) | The MCP server limit was hit: 100 requests per 60 seconds per client IP address. Wait for `Retry-After` and try again; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
 
 For more troubleshooting help, see the [Troubleshooting Guide](./docs/troubleshooting.md).

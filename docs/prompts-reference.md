@@ -1,6 +1,6 @@
 # Prompts Reference
 
-The Sequentum MCP Server provides 12 prompts -- reusable instruction templates that guide the AI through common multi-step workflows. Prompts are explicitly invoked by the user or client and orchestrate the server's existing [tools](./tool-reference.md) to complete complex tasks in a single request.
+The Sequentum MCP Server provides 13 prompts -- reusable instruction templates that guide the AI through common multi-step workflows. Prompts are explicitly invoked by the user or client and orchestrate the server's existing [tools](./tool-reference.md) to complete complex tasks in a single request.
 
 > **How prompts work:** Each prompt is generated from the [skill](./resources-reference.md#skills) of the same name. The prompt message is a short preamble that states the arguments you gave, followed by the skill's step-by-step instructions. When invoked, the AI follows these instructions, calling the appropriate tools in order and synthesizing the results into a final response. Clients that support the MCP skills extension can load the same instructions as a skill without invoking the prompt.
 
@@ -16,6 +16,7 @@ The Sequentum MCP Server provides 12 prompts -- reusable instruction templates t
 | [`daily-operations-report`](#daily-operations-report) | Daily ops report across all agents | *(none)* |
 | [`space-overview`](#space-overview) | Overview of all agents in a space (a folder of agents) | `spaceName` (required) |
 | [`organize-agents`](#organize-agents) | Put agents into a space, creating it if needed | `spaceName` (required), `agentNames` (optional) |
+| [`rename-agents`](#rename-agents) | Rename one agent or many, previewing and confirming first | `renamePattern` (required), `spaceName` (optional), `agentNames` (optional) |
 | **Execution** | | |
 | [`run-and-monitor`](#run-and-monitor) | Start an agent and monitor until completion | `agentName` (required) |
 | [`schedule-agent`](#schedule-agent) | Walk through creating a schedule | `agentName` (required), `scheduleDescription` (optional) |
@@ -208,6 +209,42 @@ Organize agents into a space (a folder of agents): finds the space or creates it
 Move Shop prices and Shop stock into the Competitors folder
 Put my price agents in a new Pricing space
 Create a Leads folder
+```
+
+---
+
+### rename-agents
+
+Rename one agent or many: works out each new name from the current name or the agent's own details, previews old and new names with any clashes, warns what a rename changes and confirms, then renames each agent and reports the result.
+
+#### Arguments
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `renamePattern` | string | Yes | How to rename the agents, in the user's words, for example 'add a home_ prefix' or '[website]_[key data collected]'. |
+| `spaceName` | string | No | The name of the space (a folder of agents) whose agents to rename. |
+| `agentNames` | string | No | Names (or partial names) of the agents to rename, separated by commas. |
+
+#### Workflow
+
+1. Finds the agents:
+   - For a space, looks it up like [`organize-agents`](#organize-agents) (`search_space_by_name`, then `list_spaces` ignoring letter case and surrounding spaces) and uses `get_space_agents`. A space that does not exist is never created; the workflow stops. Asked for Personal, it asks which one is meant if a space has that name, and otherwise uses the Personal agents; asked for Home with no space of that name, it asks whether the Personal agents are meant.
+   - For the caller's Personal agents, uses `list_agents` with `spaceId` `0`, reading every page.
+   - For an agent id, uses `get_agent`.
+   - For named agents in a named space, renames only those agents, matched against that space's listing, asking once about names that match several agents there or none.
+   - For named agents, uses `search_agents`, asking once about names that match several agents or none. A name that matches nothing may belong to an archived agent, which must be restored first.
+   - Keeps only agents, and says which shared files, templates and commands the listing returned were left alone.
+2. Works out each new name. A prefix, suffix or replacement comes from the current name; when the name already holds what the rename adds, it works from the name without that addition, so a repeat does not stack it. A pattern such as `[website]_[key data collected]` uses the agent's own details: the fields the listing already returned, otherwise `get_agent` one agent at a time (`startUrl` for the website; `created`, `updated` or `lastActivity` for a date; `description`, then `documentation`, then the current name for what it collects). It says where each placeholder's value came from, asks when a value could come from more than one place or from none, and never invents one: an agent whose value cannot be worked out is marked "?" for the user to name or skip.
+3. Shows an old → new table with clashes within one space flagged (ignoring letter case; agents found by name are compared by their `spaceId` from `get_agent`, and Personal agents by their owner's `userId` too) and agents whose worked-out new name equals their current name skipped, so a repeat does not add a prefix twice. A name held by an archived agent, or by a template, command or shared file the listing left out, shows up as a refusal at rename time. It warns that, for an agent with no Export Name set, the export table name changes from the next run and, if the agent uses change tracking, change tracking starts over, that default output file names, `{ConfigName}` in file-name patterns and destination folders, and the default email subject change, and that anyone with the agent open in the editor must reload. It asks the user to confirm before renaming anything, a single agent included.
+4. Calls `rename_agent` once per agent, continuing past failures, and repeats a call once after a timeout, server error, busy reply or dropped connection, waiting the seconds a busy reply gives first (or stopping and listing the agents not yet renamed when it cannot wait). Only a refusal with a reason counts as failed, on the repeat too, since repeating a rename that was applied succeeds. When neither attempt succeeded or was refused, and either ended in a timeout, a server error or a dropped connection, it checks the agent's name with `get_agent`: the new name counts as renamed, anything else as unknown, since the rename may still land.
+5. Reports what was renamed, skipped (including names that matched no agent), failed (with each reason) and unknown, keeping the old → new list of renamed and unknown agents so the user can ask to revert.
+
+#### Example Invocations
+
+```
+Add a home_ prefix to every agent in the Retail space
+Rename the agents in Competitors to [website]_[key data collected]
+Call the Shop prices agent shop_prices_daily
 ```
 
 ---

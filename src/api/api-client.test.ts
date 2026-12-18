@@ -136,6 +136,22 @@ describe("SequentumApiClient", () => {
       );
     });
 
+    it("should send spaceId 0 for the Personal agents", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => [],
+      } as Response);
+
+      await client.getAllAgents({ spaceId: 0 });
+
+      expect(fetch).toHaveBeenCalledWith(
+        "https://api.example.com/api/v1/agent/all?spaceId=0",
+        expect.any(Object)
+      );
+    });
+
     it("should include search filter in query params (mapped to name)", async () => {
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: true,
