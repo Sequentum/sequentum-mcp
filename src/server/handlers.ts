@@ -12,7 +12,8 @@ import {
   fromJsonSchema,
   type JsonSchemaType,
 } from "@modelcontextprotocol/server";
-import { SERVER_INSTRUCTIONS } from "./policies.js";
+import { serverInstructions } from "./policies.js";
+import { ALL_TOOLS_SERVED, type Availability } from "./availability.js";
 import { AGENT_BUILD_ERROR_MESSAGE, LIST_CACHE_TTL_MS, MAX_TOOL_INPUT_ELEMENTS, MCP_TASKS_ENABLED } from "./constants.js";
 import { clientDeclaresTasks, installTaskSupport } from "./tasks.js";
 import { SequentumApiClient } from "../api/api-client.js";
@@ -181,20 +182,23 @@ async function readResourceResult(uri: URL, apiClient: SequentumApiClient) {
  * @param skills - The skills from loadWorkflowSkills; each prompt's text is an argument preamble followed by its skill body
  * @param options.tasksEnabled - Serve MCP Tasks for start_agent_build; defaults to MCP_TASKS_ENABLED
  * @param options.controlCenterUrl - Public Control Center origin for links in build results; omitted, no links
+ * @param options.availability - Which tools the Control Center has routes for; hidden tools are not
+ *   registered and the instructions leave their actions out. Defaults to every tool served.
  * @returns Configured MCP Server instance
  */
 export function createMcpServer(
   apiClient: SequentumApiClient,
   version: string,
   skills: WorkflowSkills,
-  options: { tasksEnabled?: boolean; controlCenterUrl?: string } = {}
+  options: { tasksEnabled?: boolean; controlCenterUrl?: string; availability?: Availability } = {}
 ): McpServer {
   const tasksEnabled = options.tasksEnabled ?? MCP_TASKS_ENABLED;
   const controlCenterUrl = options.controlCenterUrl;
+  const availability = options.availability ?? ALL_TOOLS_SERVED;
   // Capabilities are intentionally NOT declared: McpServer derives them from the
-  // registrations below. (It advertises `listChanged: true` for each even though
-  // this server never emits those notifications — a known, accepted SDK behaviour
-  // that cannot be suppressed through the constructor options.)
+  // registrations below, advertising `listChanged: true` for each. http-server.ts sends
+  // the tools, prompts and resources list-changed notifications when the Control Center's
+  // routes change which tools and skills are served.
   const PUBLIC_LIST_HINT = { ttlMs: LIST_CACHE_TTL_MS, cacheScope: "public" as const };
 
   const server = new McpServer(
@@ -213,14 +217,15 @@ export function createMcpServer(
       // policy. The same requirements are restated per-tool via PRE_CALL_CHECK
       // on start_agent, run_space_agents, and start_agent_build, which travel
       // in tools/list and cannot be skipped. Canonical text + JSDoc live in
-      // policies.ts (SERVER_INSTRUCTIONS); keep these in sync if the policy's
-      // name or scope changes.
-      instructions: SERVER_INSTRUCTIONS,
+      // policies.ts (serverInstructions); keep these in sync if the policy's
+      // name or scope changes. The summary names only the space actions served here.
+      instructions: serverInstructions(availability.isToolServed),
       // Caps elements + members in one tools/call `arguments` payload.
       maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
       // Cache hints for the 2026-07-28 cacheable result types (`ttlMs`/`cacheScope`).
       // List-shaped results (and server/discover) are safe to cache publicly: they
-      // carry no per-caller data and are only invalidated by a deploy.
+      // carry no per-caller data and change only with a deploy or with the Control
+      // Center's routes (which tools and skills are served, see http-server.ts).
       cacheHints: {
         "tools/list": PUBLIC_LIST_HINT,
         "prompts/list": PUBLIC_LIST_HINT,
@@ -257,6 +262,8 @@ export function createMcpServer(
     if (!requiredScopes) {
       throw new Error(`No OAuth scopes declared for tool "${tool.name}" in tool-scopes.ts`);
     }
+    // After the checks, so a hidden tool is still checked. A call to it gets the SDK's unknown-tool error.
+    if (!availability.isToolServed(tool.name)) continue;
 
     server.registerTool(
       tool.name,
@@ -384,6 +391,8 @@ export function createMcpServer(
   // ==========================================
 
   for (const prompt of prompts) {
+    // A hidden skill has no body to serve, so its prompt is left out with it.
+    if (skills.hidden.has(prompt.name)) continue;
     // Most prompts declare arguments (debug-agent takes agentName, space-overview
     // takes spaceName, and so on), so argsSchema must be built rather than omitted.
     // MCP prompt arguments are always strings.

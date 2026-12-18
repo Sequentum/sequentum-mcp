@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import http from "http";
 import express, { type NextFunction, type Request, type Response } from "express";
 import glamaClaim from "./well-known/glama.json" with { type: "json" };
+import { readFileSync } from "node:fs";
 import {
   applyTrustProxy,
   auditCanonicalOrigin,
@@ -18,7 +19,43 @@ import {
   jsonRpcErrorMiddleware,
   parseTrustProxy,
   shutdownInstance,
+  startHttpServer,
 } from "./http-server.js";
+import { ALL_TOOLS_SERVED, computeAvailability, type Availability } from "./availability.js";
+import { routeKey, routeKeysFromSwagger, swaggerFromRouteList } from "./cc-routes.js";
+import { TOOL_ROUTES } from "./tool-scopes.js";
+import type { ControlCenterRoutesSource, RoutesStatus } from "../utils/control-center-routes.js";
+import type { ResourceScopesSource } from "../utils/resource-scopes.js";
+import type { createSequentumMcpHandler } from "./mcp-handler.js";
+
+type McpHandler = ReturnType<typeof createSequentumMcpHandler>;
+
+// Lets a test make the skills build fail for one availability state (by its key).
+const skillsFailure = vi.hoisted(() => ({ key: null as string | null }));
+vi.mock("./skills.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./skills.js")>();
+  return {
+    ...actual,
+    loadWorkflowSkills: (...args: Parameters<typeof actual.loadWorkflowSkills>) =>
+      args[3] !== undefined && args[3].key === skillsFailure.key
+        ? Promise.reject(new Error("skills unreadable"))
+        : actual.loadWorkflowSkills(...args),
+  };
+});
+
+// Records every handler startHttpServer builds, so a test can spy on its `notify`.
+const createdHandlers = vi.hoisted(() => [] as McpHandler[]);
+vi.mock("./mcp-handler.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./mcp-handler.js")>();
+  return {
+    ...actual,
+    createSequentumMcpHandler: (...args: Parameters<typeof actual.createSequentumMcpHandler>) => {
+      const handler = actual.createSequentumMcpHandler(...args);
+      createdHandlers.push(handler);
+      return handler;
+    },
+  };
+});
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -434,5 +471,193 @@ describe("auditCanonicalOrigin", () => {
     auditCanonicalOrigin();
 
     expect(lines).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Control Center routes
+// ---------------------------------------------------------------------------
+
+describe("the Control Center routes on the served surface", () => {
+  const fixtureAvailability = (name: string): Availability => {
+    const list = JSON.parse(readFileSync(`tests/fixtures/control-center-routes/${name}.json`, "utf8")) as string[];
+    return computeAvailability(routeKeysFromSwagger(swaggerFromRouteList(list)));
+  };
+  const prod = fixtureAvailability("prod-2026-12-15");
+  /** Every tool route but rename_space's: hides one tool and no skill. */
+  const withoutRenameSpace = computeAvailability(
+    new Set(
+      Object.entries(TOOL_ROUTES)
+        .filter(([tool]) => tool !== "rename_space")
+        .flatMap(([, routes]) => routes.map((r) => routeKey(r.method, r.path)))
+    )
+  );
+  const scopes: ResourceScopesSource = { getScopes: () => [], refresh: async () => {} };
+
+  /** A source whose first refresh lands `initial`, or never lands when `initial` is null. */
+  function stubRoutes(initial: Availability | null, refresh?: () => Promise<void>) {
+    let current: Availability = ALL_TOOLS_SERVED;
+    let status: RoutesStatus = "unchecked";
+    let listener: ((next: Availability, previous: Availability) => void) | null = null;
+    const source = {
+      refresh: vi.fn(
+        refresh ??
+          (async () => {
+            if (initial === null) return;
+            current = initial;
+            status = "ok";
+          })
+      ),
+      availability: () => current,
+      status: () => ({ status, checkedAt: status === "unchecked" ? null : "2026-12-18T10:00:00.000Z" }),
+      start: vi.fn((callback: (next: Availability, previous: Availability) => void) => {
+        listener = callback;
+      }),
+      stop: vi.fn(),
+    } satisfies ControlCenterRoutesSource;
+    const emit = (next: Availability) => {
+      const previous = current;
+      current = next;
+      status = "ok";
+      listener?.(next, previous);
+    };
+    return { source, emit };
+  }
+
+  let server: http.Server | undefined;
+
+  afterEach(async () => {
+    if (server?.listening) await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = undefined;
+    createdHandlers.length = 0;
+    skillsFailure.key = null;
+    vi.restoreAllMocks();
+  });
+
+  async function start(source: ControlCenterRoutesSource): Promise<string> {
+    server = await startHttpServer("https://api.example.test", "https://issuer.example.test", "9.9.9", 0, "127.0.0.1", {
+      resourceScopes: scopes,
+      controlCenterRoutes: source,
+    });
+    const { port } = server.address() as { port: number };
+    return `http://127.0.0.1:${port}`;
+  }
+
+  async function health(base: string) {
+    return (await (await fetch(`${base}/health`)).json()) as {
+      status: string;
+      controlCenterRoutes: {
+        status: RoutesStatus;
+        checkedAt: string | null;
+        hiddenTools: Record<string, string[]>;
+        hiddenSkills: string[];
+      };
+    };
+  }
+
+  function spyNotify() {
+    expect(createdHandlers).toHaveLength(1);
+    const { notify } = createdHandlers[0];
+    return {
+      toolsChanged: vi.spyOn(notify, "toolsChanged"),
+      promptsChanged: vi.spyOn(notify, "promptsChanged"),
+      resourcesChanged: vi.spyOn(notify, "resourcesChanged"),
+    };
+  }
+
+  it("reports the hidden tools and skills on /health", async () => {
+    const base = await start(stubRoutes(prod).source);
+    const body = await health(base);
+    expect(body.status).toBe("ok");
+    expect(body.controlCenterRoutes.status).toBe("ok");
+    expect(body.controlCenterRoutes.checkedAt).toBe("2026-12-18T10:00:00.000Z");
+    expect(body.controlCenterRoutes.hiddenTools.create_space).toEqual(["POST /api/v1/spaces"]);
+    expect(Object.keys(body.controlCenterRoutes.hiddenTools).sort()).toEqual([
+      "create_space",
+      "move_agents_to_space",
+      "rename_agent",
+      "rename_space",
+    ]);
+    expect(body.controlCenterRoutes.hiddenSkills).toEqual(["organize-agents", "rename-agents"]);
+  });
+
+  it("starts serving every tool while the routes are unchecked", async () => {
+    const base = await start(stubRoutes(null).source);
+    expect((await health(base)).controlCenterRoutes).toEqual({
+      status: "unchecked",
+      checkedAt: null,
+      hiddenTools: {},
+      hiddenSkills: [],
+    });
+  });
+
+  it("resolves only after the first refresh settled", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { source } = stubRoutes(null, () => gate);
+    let started = false;
+    const starting = startHttpServer("https://api.example.test", "https://issuer.example.test", "9.9.9", 0, "127.0.0.1", {
+      resourceScopes: scopes,
+      controlCenterRoutes: source,
+    }).then((s) => {
+      server = s;
+      started = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(source.refresh).toHaveBeenCalledTimes(1);
+    expect(started).toBe(false);
+    release();
+    await starting;
+    expect(started).toBe(true);
+  });
+
+  it("notifies tools, prompts and resources once when the hidden skills change", async () => {
+    const { source, emit } = stubRoutes(ALL_TOOLS_SERVED);
+    const base = await start(source);
+    const spies = spyNotify();
+    emit(prod);
+    await vi.waitFor(() => expect(spies.toolsChanged).toHaveBeenCalledTimes(1));
+    expect(spies.promptsChanged).toHaveBeenCalledTimes(1);
+    expect(spies.resourcesChanged).toHaveBeenCalledTimes(1);
+    expect((await health(base)).controlCenterRoutes.hiddenSkills).toEqual(["organize-agents", "rename-agents"]);
+  });
+
+  it("notifies only tools when the hidden skills stay the same", async () => {
+    const { source, emit } = stubRoutes(ALL_TOOLS_SERVED);
+    const base = await start(source);
+    const spies = spyNotify();
+    emit(withoutRenameSpace);
+    await vi.waitFor(() => expect(spies.toolsChanged).toHaveBeenCalledTimes(1));
+    expect(spies.promptsChanged).not.toHaveBeenCalled();
+    expect(spies.resourcesChanged).not.toHaveBeenCalled();
+    expect(Object.keys((await health(base)).controlCenterRoutes.hiddenTools)).toEqual(["rename_space"]);
+  });
+
+  it("reports stale, and keeps describing the served surface, when the new skills cannot be built", async () => {
+    const { source, emit } = stubRoutes(ALL_TOOLS_SERVED);
+    const base = await start(source);
+    const spies = spyNotify();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    skillsFailure.key = prod.key;
+    emit(prod);
+    await vi.waitFor(() =>
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining("could not build the skills"))
+    );
+    expect(spies.toolsChanged).not.toHaveBeenCalled();
+    expect((await health(base)).controlCenterRoutes).toEqual({
+      status: "stale",
+      checkedAt: "2026-12-18T10:00:00.000Z",
+      hiddenTools: {},
+      hiddenSkills: [],
+    });
+  });
+
+  it("stops the route source when the server closes", async () => {
+    const { source } = stubRoutes(prod);
+    await start(source);
+    expect(source.start).toHaveBeenCalledTimes(1);
+    expect(source.stop).not.toHaveBeenCalled();
+    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    expect(source.stop).toHaveBeenCalledTimes(1);
   });
 });

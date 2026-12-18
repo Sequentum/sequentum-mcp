@@ -4,7 +4,10 @@ import { dirname, join } from "node:path";
 import { describe, it, expect } from "vitest";
 
 // dist/ is built by vitest.global-setup.ts before this runs.
-//
+
+/** A Control Center that refuses every connection, so a booted server never reaches the network. */
+const OFFLINE_API_URL = "http://127.0.0.1:1";
+
 // The malformed-issuer guard lives in index.ts, which calls main() at module top
 // level and so cannot be imported without starting a server. Shelling out is the
 // only way to observe that the process actually exits rather than booting with a
@@ -60,6 +63,9 @@ describe("issuer normalisation reaches the served document", () => {
       env: {
         ...process.env,
         SEQUENTUM_OAUTH_ISSUER: "https://issuer.example.test///",
+        // Startup awaits a read of the Control Center's swagger: a closed local port fails it at
+        // once, so the test stays offline. The issuer comes from SEQUENTUM_OAUTH_ISSUER above.
+        SEQUENTUM_API_URL: OFFLINE_API_URL,
         REQUIRE_AUTH: "false",
         PORT: "0",
         HOST: "127.0.0.1",
@@ -113,6 +119,9 @@ describe("HTTP is the only transport", () => {
   ): Promise<{ status: number; stderr: string }> {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
+      // Keeps startup's swagger read offline; see the issuer test above.
+      SEQUENTUM_API_URL: OFFLINE_API_URL,
+      SEQUENTUM_OAUTH_ISSUER: "https://issuer.example.test",
       REQUIRE_AUTH: "false",
       PORT: "0",
       HOST: "127.0.0.1",

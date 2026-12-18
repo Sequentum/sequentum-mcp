@@ -83,6 +83,12 @@ export function parseListCacheTtlMs(raw: string | undefined): number {
 export const LIST_CACHE_TTL_MS = parseListCacheTtlMs(process.env.LIST_CACHE_TTL_MS);
 
 /**
+ * How often the Control Center's swagger is re-read to decide which tools are served.
+ * Override with CC_ROUTES_REFRESH_MS.
+ */
+export const CC_ROUTES_REFRESH_MS = parseStrictNonNegativeInt("CC_ROUTES_REFRESH_MS", process.env.CC_ROUTES_REFRESH_MS, 300_000);
+
+/**
  * Parse the MCP_TASKS_ENABLED flag. Only the exact string "true" enables it;
  * anything else, including unset, "1" and "TRUE", leaves it off.
  */

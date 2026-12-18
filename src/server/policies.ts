@@ -51,18 +51,43 @@ export const SUFFICIENCY_POLICY =
  * this server is worth searching. Capability only, no behavioural direction (Connectors
  * Directory review criterion: describe what the server does, do not tell the model how to
  * behave). Keep the domain list in sync with the tool table when tools are added.
+ *
+ * The space clause names only the space actions whose tools are served: a Control Center
+ * without their routes hides those tools, and the summary must not promise them.
+ * With all three served it reads "including creating and renaming them and moving agents into
+ * them"; with none, the clause is dropped.
  */
-export const SERVER_CAPABILITY_SUMMARY =
-  "Sequentum MCP server: manages Sequentum web-data extraction agents and their runs, run output files and run diagnostics, " +
-  "agent schedules, spaces (folders of agents), including creating and renaming them and moving agents into them, credits (balance, history and spending reports), " +
-  "and builds new agents from a natural-language prompt with Agent Builder.";
+export function serverCapabilitySummary(isToolServed: (name: string) => boolean): string {
+  const verbs = [
+    ...(isToolServed("create_space") ? ["creating"] : []),
+    ...(isToolServed("rename_space") ? ["renaming"] : []),
+  ];
+  const parts = [
+    ...(verbs.length > 0 ? [`${verbs.join(" and ")} them`] : []),
+    ...(isToolServed("move_agents_to_space") ? ["moving agents into them"] : []),
+  ];
+  const spaceClause = parts.length > 0 ? `, including ${parts.join(" and ")}` : "";
+  return (
+    "Sequentum MCP server: manages Sequentum web-data extraction agents and their runs, run output files and run diagnostics, " +
+    `agent schedules, spaces (folders of agents)${spaceClause}, credits (balance, history and spending reports), ` +
+    "and builds new agents from a natural-language prompt with Agent Builder."
+  );
+}
+
+/** The capability summary with every tool served. */
+export const SERVER_CAPABILITY_SUMMARY = serverCapabilitySummary(() => true);
 
 /**
  * The full `instructions` string delivered in `server/discover` (2026-07-28) and in the
  * legacy `initialize` result: the capability summary first, so tool search finds the server,
  * then the sufficiency policy as its own block. Wired in handlers.ts.
  */
-export const SERVER_INSTRUCTIONS = `${SERVER_CAPABILITY_SUMMARY}\n\n${SUFFICIENCY_POLICY}`;
+export function serverInstructions(isToolServed: (name: string) => boolean): string {
+  return `${serverCapabilitySummary(isToolServed)}\n\n${SUFFICIENCY_POLICY}`;
+}
+
+/** The server instructions with every tool served. */
+export const SERVER_INSTRUCTIONS = serverInstructions(() => true);
 
 /**
  * Argument-sufficiency requirement injected into every build/run tool description.

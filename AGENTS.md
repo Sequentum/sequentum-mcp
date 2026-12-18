@@ -18,7 +18,8 @@ finds only the new name, a duplicate name, a non-admin's 403 message), `move_age
 `rename_agent` (rename then search finds the new name, a case-only rename, a trimmed name, a
 duplicate name, a non-agent, an unknown agent), `list_agents` with `spaceId` 0 (only Personal
 agents) and without it (every agent, in a space or not), a
-confirmation retry served by the other instance, and the Inspector's schema-portability and skill checks.
+confirmation retry served by the other instance, a Control Center swagger that lacks `POST /api/v1/spaces` (a dedicated instance reads it at
+startup; the tool, prompt and skill that need it are hidden), and the Inspector's schema-portability and skill checks.
 
 ### When to run it
 

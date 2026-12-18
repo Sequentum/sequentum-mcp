@@ -18,7 +18,11 @@ import {
   SERVER_INSTRUCTIONS,
   SUFFICIENCY_POLICY,
   SUFFICIENCY_REQUIREMENTS,
+  serverCapabilitySummary,
+  serverInstructions,
 } from "./policies.js";
+import { computeAvailability, type Availability } from "./availability.js";
+import { routeKeysFromSwagger, swaggerFromRouteList } from "./cc-routes.js";
 import {
   ApiRequestError,
   AuthenticationError,
@@ -27,7 +31,7 @@ import {
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { SequentumApiClient } from "../api/api-client.js";
 import { toolDispatch } from "./tools/index.js";
-import { REFERENCE_SKILLS, SKILLS_ROOT, loadWorkflowSkills } from "./skills.js";
+import { REFERENCE_SKILLS, SKILLS_ROOT, loadWorkflowSkills, type WorkflowSkills } from "./skills.js";
 import {
   SKILLS_EXTENSION_ID,
   SKILLS_GET_METHOD,
@@ -2163,6 +2167,144 @@ describe("policy wiring", () => {
       text,
       "inspect-agent-draft does not call start_agent_build, so it should not carry the prompt-handling guardrail"
     ).not.toContain(PROMPT_HANDLING_POLICY);
+  });
+});
+
+// ==========================================
+// Availability
+// ==========================================
+
+function availabilityFor(fixture: string): Availability {
+  const list = JSON.parse(readFileSync(`tests/fixtures/control-center-routes/${fixture}.json`, "utf8")) as string[];
+  return computeAvailability(routeKeysFromSwagger(swaggerFromRouteList(list)));
+}
+
+const SPACE_ACTION_TOOLS = ["create_space", "rename_space", "move_agents_to_space"] as const;
+
+describe("serverCapabilitySummary", () => {
+  const servedOnly = (...served: string[]) => (name: string) =>
+    !(SPACE_ACTION_TOOLS as readonly string[]).includes(name) || served.includes(name);
+
+  it("equals SERVER_CAPABILITY_SUMMARY when every space tool is served", () => {
+    expect(serverCapabilitySummary(() => true)).toBe(SERVER_CAPABILITY_SUMMARY);
+    expect(serverCapabilitySummary(servedOnly(...SPACE_ACTION_TOOLS))).toBe(SERVER_CAPABILITY_SUMMARY);
+    expect(serverInstructions(() => true)).toBe(SERVER_INSTRUCTIONS);
+  });
+
+  it("drops the clause when no space action is served", () => {
+    const summary = serverCapabilitySummary(servedOnly());
+    expect(summary).toContain("spaces (folders of agents), credits (balance, history and spending reports)");
+    expect(summary).not.toMatch(/including|creating|renaming|moving/);
+    expect(serverInstructions(servedOnly())).toBe(`${summary}\n\n${SUFFICIENCY_POLICY}`);
+  });
+
+  it.each([
+    ["create_space", "spaces (folders of agents), including creating them, credits"],
+    ["rename_space", "spaces (folders of agents), including renaming them, credits"],
+    ["move_agents_to_space", "spaces (folders of agents), including moving agents into them, credits"],
+  ])("names only %s when it is the one served", (tool, clause) => {
+    expect(serverCapabilitySummary(servedOnly(tool))).toContain(clause);
+  });
+
+  it("introduces spaces once and says folder only there, whichever space actions are served", () => {
+    for (let mask = 0; mask < 2 ** SPACE_ACTION_TOOLS.length; mask++) {
+      const served = SPACE_ACTION_TOOLS.filter((_, i) => mask & (1 << i));
+      const summary = serverCapabilitySummary(servedOnly(...served));
+      expect(summary).toContain("spaces (folders of agents)");
+      expect(summary.match(/folder/g)).toHaveLength(1);
+    }
+  });
+
+  it("joins a verb pair with the move action", () => {
+    expect(serverCapabilitySummary(servedOnly("create_space", "move_agents_to_space"))).toContain(
+      "spaces (folders of agents), including creating them and moving agents into them, credits"
+    );
+  });
+});
+
+describe("createMcpServer with an availability", () => {
+  const prod = availabilityFor("prod-2026-12-15");
+  let prodSkills: WorkflowSkills;
+  let client: Client;
+
+  beforeEach(async () => {
+    prodSkills = await loadWorkflowSkills(undefined, undefined, undefined, prod);
+    const server = createMcpServer(makeMinimalMockClient(), "test", prodSkills, { availability: prod });
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    client = new Client({ name: "availability-test-client", version: "1.0" });
+    await client.connect(clientTransport);
+  });
+
+  afterEach(async () => {
+    await client.close();
+  });
+
+  it("does not list the tools the Control Center lacks routes for", async () => {
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    for (const hidden of ["create_space", "rename_space", "move_agents_to_space", "rename_agent"]) {
+      expect(names).not.toContain(hidden);
+    }
+    expect(names).toContain("list_spaces");
+    expect(names).toHaveLength(tools.length - 4);
+  });
+
+  it("does not list the prompts of hidden skills", async () => {
+    const names = (await client.listPrompts()).prompts.map((p) => p.name);
+    expect(names).not.toContain("organize-agents");
+    expect(names).not.toContain("rename-agents");
+    expect(names).toHaveLength(prompts.length - prodSkills.hidden.size);
+  });
+
+  it("leaves the hidden space actions out of the instructions", () => {
+    const instructions = client.getInstructions();
+    expect(instructions).toBe(serverInstructions(prod.isToolServed));
+    expect(instructions).toContain("spaces (folders of agents), credits");
+    expect(instructions).not.toContain("creating");
+  });
+
+  it("answers a call to a hidden tool with the SDK's unknown-tool error", async () => {
+    const outcome = await client.callTool({ name: "create_space", arguments: { name: "Reports" } }).then(
+      (result) => JSON.stringify(result),
+      (error: unknown) => String(error)
+    );
+    expect(outcome).toContain("Tool create_space not found");
+  });
+
+  it("serves server/discover instructions without the hidden actions", async () => {
+    const handler = createSequentumMcpHandler("https://api.example.test", "9.9.9", skills, {
+      surface: () => ({ availability: prod, skills: prodSkills }),
+    });
+    try {
+      const res = await handler.fetch(
+        new Request("http://localhost/mcp", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            "Mcp-Method": "server/discover",
+            "Mcp-Protocol-Version": "2026-07-28",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "server/discover",
+            params: {
+              _meta: {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": { name: "test", version: "1.0.0" },
+                "io.modelcontextprotocol/clientCapabilities": {},
+              },
+            },
+          }),
+        })
+      );
+      const body = JSON.parse((await res.text()).replace(/^event: message\ndata: /, ""));
+      expect(body.result.instructions).toBe(serverInstructions(prod.isToolServed));
+      expect(body.result.instructions).not.toContain("creating");
+    } finally {
+      await handler.close();
+    }
   });
 });
 

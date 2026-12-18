@@ -14,13 +14,21 @@ import { buildAuthChallenge } from "../utils/oauth-metadata.js";
 import { buildAllowedOrigins, isAllowedOrigin } from "./cors.js";
 import { LANDING_PAGE_CSP, renderLandingPage } from "./landing-page.js";
 import { API_CONTENT_SECURITY_POLICY } from "./csp.js";
-import { MCP_RATE_LIMIT_MAX, MCP_RATE_LIMIT_WINDOW_MS, MCP_TASKS_ENABLED, RATE_LIMIT_ERROR_CODE } from "./constants.js";
+import {
+  CC_ROUTES_REFRESH_MS,
+  MCP_RATE_LIMIT_MAX,
+  MCP_RATE_LIMIT_WINDOW_MS,
+  MCP_TASKS_ENABLED,
+  RATE_LIMIT_ERROR_CODE,
+} from "./constants.js";
 import { createJwksCache, type JwksKeySource } from "../utils/jwks-cache.js";
 import { createResourceScopesSource, type ResourceScopesSource } from "../utils/resource-scopes.js";
+import { createControlCenterRoutesSource, type ControlCenterRoutesSource } from "../utils/control-center-routes.js";
 import { validateToken, type Claims } from "../utils/token-validator.js";
 import type { AuthInfo } from "@modelcontextprotocol/server";
-import { createSequentumMcpHandler, loggable } from "./mcp-handler.js";
-import { loadWorkflowSkills } from "./skills.js";
+import { createSequentumMcpHandler, loggable, type ServedSurface } from "./mcp-handler.js";
+import { loadWorkflowSkills, type WorkflowSkills } from "./skills.js";
+import { ALL_TOOLS_SERVED, type Availability } from "./availability.js";
 import { runWithUpstreamAuth } from "../api/upstream-auth.js";
 import glamaClaim from "./well-known/glama.json" with { type: "json" };
 
@@ -115,6 +123,10 @@ function installSignalHandlersOnce(): void {
 
   process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
   process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+}
+
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((item) => b.has(item));
 }
 
 /**
@@ -521,6 +533,10 @@ export function handleGlamaClaim(_req: Request, res: Response): void {
  * @param options.tasksEnabled - Serve MCP Tasks for start_agent_build. Defaults to
  *   MCP_TASKS_ENABLED. Reported on /health and in the startup line, so a deployment's
  *   setting can be checked without reading its environment.
+ * @param options.controlCenterRoutes - Which Control Center routes exist: tools whose
+ *   routes are missing, and the skills and prompts that need them, are not served. Defaults to
+ *   `createControlCenterRoutesSource(apiBaseUrl)`, which reads the Control Center's swagger.
+ *   Tests inject a stub to avoid network I/O.
  */
 export async function startHttpServer(
   apiBaseUrl: string,
@@ -528,7 +544,11 @@ export async function startHttpServer(
   version: string,
   httpPort: number,
   httpHost: string,
-  options: { resourceScopes?: ResourceScopesSource; tasksEnabled?: boolean } = {}
+  options: {
+    resourceScopes?: ResourceScopesSource;
+    tasksEnabled?: boolean;
+    controlCenterRoutes?: ControlCenterRoutesSource;
+  } = {}
 ): Promise<import("node:http").Server> {
   const tasksEnabled = options.tasksEnabled ?? MCP_TASKS_ENABLED;
   const app = express();
@@ -541,6 +561,12 @@ export async function startHttpServer(
   // getScopes() falls back to SUPPORTED_SCOPES until this (or a later background refresh)
   // succeeds.
   void resourceScopes.refresh();
+  const routes =
+    options.controlCenterRoutes ?? createControlCenterRoutesSource(apiBaseUrl, { refreshMs: CC_ROUTES_REFRESH_MS });
+  // Awaited, unlike the scopes above: the first request must already see only the tools this
+  // Control Center supports. Bounded by the fetch timeout; refresh() never rejects, and a
+  // failed read leaves every tool served.
+  const routesChecked = routes.refresh();
 
   // Trust X-Forwarded-Proto from reverse proxies (cloudflared, ngrok, etc.)
   // This ensures req.protocol returns 'https' when behind a TLS-terminating proxy.
@@ -700,7 +726,24 @@ export async function startHttpServer(
   app.get("/health", (_req: Request, res: Response) => {
     // `tasks` says whether MCP Tasks are switched on here (MCP_TASKS_ENABLED). It is a
     // feature switch, not a secret, and it is the one-request way to check a deployment.
-    res.json({ status: "ok", version, transport: "streamable-http", tasks: tasksEnabled });
+    // `controlCenterRoutes` says what this instance hides and why; routes come from the
+    // Control Center's public swagger, so nothing here is secret either. hiddenTools and
+    // hiddenSkills describe what is served; when that has not yet been, or could not be, rebuilt for the latest read (its skills could
+    // not be built), the status says "stale".
+    const checked = routes.status();
+    const surfaceBehind = surface.availability.key !== routes.availability().key;
+    res.json({
+      status: "ok",
+      version,
+      transport: "streamable-http",
+      tasks: tasksEnabled,
+      controlCenterRoutes: {
+        status: surfaceBehind ? "stale" : checked.status,
+        checkedAt: checked.checkedAt,
+        hiddenTools: Object.fromEntries(surface.availability.hiddenTools),
+        hiddenSkills: [...surface.skills.hidden].sort(),
+      },
+    });
   });
 
   // RFC 8414 authorization-server metadata belongs to the authorization server, not
@@ -808,11 +851,56 @@ export async function startHttpServer(
   // The stateless protocol handler: one McpServer and one API client per
   // request. Any `Mcp-Session-Id` a mid-flight client still sends is ignored by
   // construction, so a rolling deploy does not break in-progress clients.
-  // Loaded once per server; a missing or invalid skills folder fails startup here.
-  const skills = await loadWorkflowSkills();
+  // Skills per availability state, built once each (in practice two or three states ever), so a
+  // route set that flips back reuses its catalog. The all-served load always runs first: it
+  // validates every skill, hidden ones included, so a missing or invalid skills folder fails
+  // startup here whatever the Control Center serves.
+  const skillsByAvailability = new Map<string, Promise<WorkflowSkills>>();
+  const skillsFor = (availability: Availability): Promise<WorkflowSkills> => {
+    let loaded = skillsByAvailability.get(availability.key);
+    if (!loaded) {
+      loaded = loadWorkflowSkills(undefined, undefined, undefined, availability);
+      // A failed load is not cached, so the next change tries again.
+      loaded.catch(() => skillsByAvailability.delete(availability.key));
+      skillsByAvailability.set(availability.key, loaded);
+    }
+    return loaded;
+  };
+  const allSkills = await skillsFor(ALL_TOOLS_SERVED);
+  await routesChecked;
+  const initialAvailability = routes.availability();
+  let surface: ServedSurface = { availability: initialAvailability, skills: await skillsFor(initialAvailability) };
   // The issuer is the Control Center's public origin: build results link to it, never to apiBaseUrl,
   // which can be an internal host.
-  const mcpHandler = createSequentumMcpHandler(apiBaseUrl, version, skills, { tasksEnabled, controlCenterUrl: issuer });
+  const mcpHandler = createSequentumMcpHandler(apiBaseUrl, version, allSkills, {
+    tasksEnabled,
+    controlCenterUrl: issuer,
+    surface: () => surface,
+  });
+
+  // A later refresh that changes the hidden tools swaps the surface for the next request and tells
+  // the open subscriptions: tools always, prompts and resources (the skill:// files) only when the
+  // hidden skills changed. The first fetch above sent nothing: no one was subscribed yet.
+  routes.start((next) => {
+    skillsFor(next).then(
+      (skills) => {
+        // A newer change landed while this one loaded: that one swaps the surface instead.
+        if (routes.availability().key !== next.key) return;
+        const previous = surface;
+        surface = { availability: next, skills };
+        console.error(`[cc-routes] hidden skills: ${[...skills.hidden].sort().join(", ") || "none"}`);
+        mcpHandler.notify.toolsChanged();
+        if (!sameSet(previous.skills.hidden, skills.hidden)) {
+          mcpHandler.notify.promptsChanged();
+          mcpHandler.notify.resourcesChanged();
+        }
+      },
+      (error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`[cc-routes] could not build the skills for hidden tools ${next.key || "none"}: ${reason}; keeping the current surface`);
+      }
+    );
+  });
   const nodeHandler = toNodeHandler(mcpHandler);
 
   // One cache per server, not per request: the stateless handler builds a fresh
@@ -877,7 +965,10 @@ export async function startHttpServer(
   // just registers itself so that single handler knows to shut it down too.
   const instance: HttpServerInstance = { httpServer, mcpHandler };
   activeInstances.add(instance);
-  httpServer.on("close", () => activeInstances.delete(instance));
+  httpServer.on("close", () => {
+    activeInstances.delete(instance);
+    routes.stop();
+  });
   installSignalHandlersOnce();
 
   // Resolve only once the socket is actually bound, so callers can read
@@ -893,6 +984,7 @@ export async function startHttpServer(
     };
     const onError = (err: Error) => {
       httpServer.off("listening", onListening);
+      routes.stop();
       reject(err);
     };
     httpServer.once("listening", onListening);
