@@ -26,7 +26,7 @@ Rename an agent. Renames one agent per call; to rename several, call it once per
   "properties": {
     "agentId": {
       "type": "number",
-      "description": "The ID of the agent to rename. Use search_agents to find it by name, get_space_agents for a space's agents, or list_agents without spaceId for Personal agents."
+      "description": "The ID of the agent to rename. Use search_agents to find it by name, get_space_agents for a space's agents, or list_agents with spaceId 0 for Personal agents."
     },
     "name": {
       "type": "string",

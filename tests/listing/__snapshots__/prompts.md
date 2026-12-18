@@ -43,6 +43,14 @@ Organize agents into a space (a folder of agents): finds the space or creates it
 - `spaceName` (required): The name of the space to put the agents in. It is created if it does not exist.
 - `agentNames`: Optional names (or partial names) of the agents to move, separated by commas.
 
+## rename-agents
+
+Rename one agent or many: works out each new name from the current name or the agent's own details, previews old and new names with any clashes, warns what a rename changes and confirms, then renames each agent and reports the result.
+
+- `renamePattern` (required): How to rename the agents, in the user's words, for example 'add a home_ prefix' or '[website]_[key data collected]'.
+- `spaceName`: The name of the space (a folder of agents) whose agents to rename.
+- `agentNames`: Names (or partial names) of the agents to rename, separated by commas.
+
 ## daily-operations-report
 
 Generate a daily operations report covering all runs, failures, records extracted, spending, and upcoming schedules.

@@ -78,8 +78,8 @@
 - **`/health` reports whether MCP Tasks are on** (`"tasks": true` or `false`), and the startup log
   line says `tasks=enabled` or `tasks=disabled`, so a deployment's `MCP_TASKS_ENABLED` setting can be
   checked with one request.
-- **The server serves 17 skills over the MCP skills extension (`io.modelcontextprotocol/skills`).**
-  Twelve workflow skills, one per prompt, and five reference skills with no prompt: `credit-usage`,
+- **The server serves 18 skills over the MCP skills extension (`io.modelcontextprotocol/skills`).**
+  Thirteen workflow skills, one per prompt, and five reference skills with no prompt: `credit-usage`,
   `run-inputs`, `run-outcomes`, `run-troubleshooting` and `schedule-editing`. The skill files are
   listed in `resources/list` as `skill://<name>/SKILL.md`, with a `skill://{+path}` template, and any
   client can read them without a scope. A client that supports the extension loads them when
@@ -89,6 +89,12 @@
   the named space, or create it when it does not exist, look the agents up with `search_agents`,
   move them with one `move_agents_to_space` call and confirm with `get_space_agents`.
   `build-agent-from-prompt` now creates a missing space the same way before building into it.
+- **The `rename-agents` prompt and skill rename one agent or many.** They find the agents in a
+  space, among the Personal agents or by name, and work out each new name from the current name or
+  the agent's own details, asking when a value is unclear and never inventing one. They preview old
+  and new names with any clashes, warn that an agent with no Export Name gets a new export table and,
+  if it uses change tracking, starts it over, and confirm before renaming. Then they call `rename_agent` once per agent
+  and report what was renamed, skipped and failed.
 - **`get_agent_build_status` and a finished `start_agent_build` describe the build's `sample`.** The
   Control Center's status now carries the last fresh run's columns, up to 10 rows, the page they came
   from, its pagination and a screenshot reference; the output schema, types and tool descriptions name
@@ -111,6 +117,10 @@
 
 ### Changed
 
+- **`list_agents` takes `spaceId: 0` for the caller's Personal agents.** The Control Center has
+  read 0 as Personal since 1.49, but the tool refused it, and the `rename_agent` description sent
+  clients to `list_agents` without a `spaceId`, which lists every agent the caller can see, in a
+  space or not. `rename_agent`, `get_personal_agent_count` and the docs now point to `spaceId` `0`.
 - **Prompt text now comes from the skills.** Each prompt message is a short preamble stating the
   arguments, followed by the body of the skill with the same name, so the two cannot drift apart.
 - **`debug-agent` and `compare-runs` treat `possibleCauses` as hints.** They are a keyword match on

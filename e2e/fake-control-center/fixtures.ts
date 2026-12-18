@@ -14,6 +14,8 @@ export const IDS = {
   agent: 101,
   secondAgent: 102,
   thirdAgent: 103,
+  /** In no space: one of the caller's Personal agents. */
+  personalAgent: 104,
   finishedRun: 9001,
   runningRun: 9002,
   schedule: 3001,
@@ -32,6 +34,7 @@ export const AGENTS = [
     configType: 2,
   }),
   agentApi({ id: IDS.thirdAgent, name: "Price watch", description: "Watches prices", lastActivity: null }),
+  agentApi({ id: IDS.personalAgent, name: "Weather daily", description: "Collects forecasts", spaceId: null }),
 ];
 
 /** Run 9001 finished (status 7, Failed); run 9002 is still running (status 1). */
