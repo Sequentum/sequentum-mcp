@@ -113,7 +113,7 @@ describe("the workflow skills under SKILLS_ROOT", () => {
 
   it("serves one skill per prompt plus the reference skills", () => {
     expect([...names()].sort()).toEqual([...prompts.map((p) => p.name), ...REFERENCE_SKILLS].sort());
-    expect(names()).toHaveLength(17);
+    expect(names()).toHaveLength(18);
   });
 
   /** Every skill folder's raw SKILL.md, frontmatter included: the description is served too. */
@@ -204,6 +204,68 @@ describe("the workflow skills under SKILLS_ROOT", () => {
     // Space resolution comes before any agent lookup or move.
     expect(body.indexOf("create_space")).toBeLessThan(body.indexOf("search_agents"));
     expect(body.indexOf("create_space")).toBeLessThan(body.indexOf("move_agents_to_space"));
+  });
+
+  it("rename-agents resolves agents, fills placeholders without guessing, previews, warns and confirms every rename", () => {
+    const body = skills.bodies.get("rename-agents")!;
+    // Resolving the agents; renaming never creates a space.
+    for (const tool of ["search_space_by_name", "list_spaces", "get_space_agents", "list_agents", "search_agents"]) {
+      expect(body).toContain(tool);
+    }
+    expect(body).not.toContain("create_space");
+    expect(body).toMatch(/configType 1/);
+    expect(body).toMatch(/archived/i);
+    // Computing names: one get_agent at a time, from the agent's own fields, never guessed.
+    expect(body).toContain("get_agent");
+    expect(body).toMatch(/one agent at a time/);
+    expect(body).toMatch(/startUrl/);
+    expect(body).toMatch(/description[^\n]*then documentation[^\n]*then the current name/);
+    expect(body).toMatch(/say where its value came from/i);
+    expect(body).toMatch(/more than one place, or from none, ask the user before computing any names/);
+    expect(body).toMatch(/today's date/);
+    expect(body).toMatch(/Never invent a value/);
+    expect(body).toContain("? – couldn't tell what this agent collects");
+    // Preview: clashes ignore case, and a re-run skips agents already renamed.
+    expect(body).toMatch(/old → new/);
+    expect(body).toMatch(/clash/i);
+    expect(body).toMatch(/ignoring letter case/);
+    expect(body).toMatch(/already in the new form[^\n]*skip/i);
+    // The API does not return the Export Name, so the warning is conditional and every rename is confirmed.
+    expect(body).toMatch(/if (it|this agent) has no Export Name set/i);
+    expect(body).toMatch(/change tracking starts over/);
+    expect(body).toContain("{ConfigName}");
+    expect(body).toMatch(/editor/);
+    expect(body).toMatch(/single ones included/);
+    expect(body).not.toMatch(/needs no confirmation/);
+    // Apply and report.
+    expect(body).toMatch(/one rename_agent call per agent/);
+    expect(body).toMatch(/continu(e|ing) past failures/);
+    expect(body).toMatch(/renamed, skipped[^\n]*failed/);
+    expect(body).toMatch(/revert/);
+    expect(body.indexOf("single ones included")).toBeLessThan(body.indexOf("one rename_agent call per agent"));
+  });
+
+  it("rename-agents lists only Personal agents, renames by id, and promises only the checks its listings allow", () => {
+    const body = skills.bodies.get("rename-agents")!;
+    // Without spaceId, list_agents lists agents in every space, including other users' Personal agents for an admin.
+    expect(body).toMatch(/list_agents with spaceId 0/);
+    expect(body).not.toMatch(/list_agents without spaceId, /);
+    // search_agents matches names and descriptions, not ids.
+    expect(body).toMatch(/agent id, use get_agent with it/);
+    // The listings never return archived agents, templates, commands or shared files of a space.
+    expect(body).not.toMatch(/name any archived agents/);
+    expect(body).toMatch(/matches no agent, it may be archived/);
+    expect(body).toMatch(/If the listing also returned shared files, templates or commands/);
+    expect(body).toMatch(/only found when the Control Center refuses it/);
+    // created and updated from get_space_agents are not returned by every Control Center.
+    expect(body).toMatch(/created and updated when present/);
+    // The order for what an agent collects is fixed, and a default name is no value.
+    expect(body).toMatch(/That order settles it/);
+    expect(body).toMatch(/not a default name such as "Agent 3"/);
+    // Letter case counts for "already in the new form", since a case-only rename is allowed.
+    expect(body).toMatch(/letter case included/);
+    // rename_agent is idempotent, so a lost reply is repeated once.
+    expect(body).toMatch(/timeout, server error or busy reply[^\n]*repeat the same call once/);
   });
 
   it("SPACE_RESOLUTION_STEPS stops with a reason on every create_space refusal", () => {

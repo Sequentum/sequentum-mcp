@@ -25,7 +25,8 @@ import {
 const list_agents: ToolHandler = async (args, { apiClient }) => {
   const params = args;
   const statusNum = validateNumber(params, "status", { required: false, min: 0, max: 13, integer: true });
-  const spaceId = validateNumber(params, "spaceId", { required: false, min: 1, integer: true });
+  // 0 is the Control Center's filter for the caller's Personal agents; omitted lists every space.
+  const spaceId = validateNumber(params, "spaceId", { required: false, min: 0, integer: true });
   const search = validateString(params, "search", false);
   const configTypeStr = validateString(params, "configType", false);
   const sortColumn = validateString(params, "sortColumn", false);

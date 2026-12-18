@@ -28,12 +28,16 @@ export function registerReadRoutes(app: Express, state: FakeState): void {
   app.get("/api/v1/agent/all", (req, res) => {
     const pageIndex = Number(req.query.pageIndex ?? 0);
     const perPage = Number(req.query.recordsPerPage ?? 0);
+    // Like the Control Center: no spaceId lists every space, 0 only the caller's Personal agents.
+    const spaceId = req.query.spaceId === undefined ? undefined : Number(req.query.spaceId);
+    const agents =
+      spaceId === undefined ? state.agents : state.agents.filter((a) => (a.spaceId ?? 0) === spaceId);
     if (!pageIndex || !perPage) {
-      res.json(state.agents);
+      res.json(agents);
       return;
     }
     const start = (pageIndex - 1) * perPage;
-    res.json({ agents: state.agents.slice(start, start + perPage), totalRecordCount: state.agents.length });
+    res.json({ agents: agents.slice(start, start + perPage), totalRecordCount: agents.length });
   });
   app.get("/api/v1/agent/search/count", (_req, res) => res.json({ totalCount: state.agents.length }));
   app.get("/api/v1/agent/search", (_req, res) => res.json(state.agents));

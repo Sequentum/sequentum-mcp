@@ -77,3 +77,26 @@ describe.each(ERAS)("rename_agent on %s", (era) => {
     expect(textOf(result)).toContain("Agent 999999 was not found, or you don't have write access to its space.");
   });
 });
+
+describe.each(ERAS)("list_agents spaceId on %s", (era) => {
+  beforeAll(async () => {
+    await fakeCc.reset();
+  });
+
+  const listIds = async (args: Record<string, unknown>) => {
+    const client = await connectClient({ era });
+    try {
+      const result = await client.callTool({ name: "list_agents", arguments: args });
+      expect(result.isError, textOf(result)).toBeFalsy();
+      return (result.structuredContent as { agents: Array<{ id: number }> }).agents.map((a) => a.id).sort();
+    } finally {
+      await client.close();
+    }
+  };
+
+  it("lists only the caller's Personal agents with spaceId 0, and every space without spaceId", async () => {
+    expect(await listIds({ spaceId: 0 })).toEqual([IDS.personalAgent]);
+    expect(await listIds({ spaceId: IDS.space })).toEqual([IDS.agent, IDS.secondAgent, IDS.thirdAgent]);
+    expect(await listIds({})).toEqual([IDS.agent, IDS.secondAgent, IDS.thirdAgent, IDS.personalAgent]);
+  });
+});

@@ -128,6 +128,14 @@ MIME type: text/markdown
 
 Use when the user wants to put Sequentum agents into a space (a folder of agents), or to create a space for them. Finds the space or creates it, moves the named agents into it in one call, and confirms what moved.
 
+## rename-agents
+
+URI: `skill://rename-agents/SKILL.md`
+
+MIME type: text/markdown
+
+Use when the user wants to rename one or more Sequentum agents, such as adding a prefix or suffix to every agent in a space (a folder of agents), replacing part of their names, or naming them from a pattern filled from each agent's details, like [website]_[key data collected]. Previews the new names, warns what a rename changes and confirms, then renames each agent and reports the result.
+
 ## run-and-monitor
 
 URI: `skill://run-and-monitor/SKILL.md`

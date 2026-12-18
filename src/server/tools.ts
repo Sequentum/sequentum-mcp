@@ -38,7 +38,9 @@ export const tools: Tool[] = [
         },
         spaceId: {
           type: "number",
-          description: "Filter by space (a folder of agents): the space's ID. Use list_spaces first to find space IDs.",
+          description:
+            "Filter by space (a folder of agents): the space's ID, or 0 for the caller's Personal agents. " +
+            "Omit it to list agents in every space the caller can see. Use list_spaces first to find space IDs.",
         },
         search: {
           type: "string",
@@ -172,7 +174,7 @@ export const tools: Tool[] = [
       "Answers: 'How many agents do I have in Personal?', 'What is my personal agent count?'. " +
       "Returns: An object with totalCount, the number of personal agents. " +
       "IMPORTANT: 'Personal' is NOT a space and has no spaceId, so get_space_agent_count and " +
-      "search_space_by_name cannot be used for it, and list_agents rejects spaceId=0 as invalid. " +
+      "search_space_by_name cannot be used for it; list it with list_agents and spaceId 0. " +
       "The total excludes archived agents and counts only agents.",
     inputSchema: { type: "object" as const, properties: {}, required: [] },
     outputSchema: outputSchemaFor("get_personal_agent_count"),
@@ -204,7 +206,7 @@ export const tools: Tool[] = [
         agentId: {
           type: "number",
           description:
-            "The ID of the agent to rename. Use search_agents to find it by name, get_space_agents for a space's agents, or list_agents without spaceId for Personal agents.",
+            "The ID of the agent to rename. Use search_agents to find it by name, get_space_agents for a space's agents, or list_agents with spaceId 0 for Personal agents.",
         },
         name: {
           type: "string",

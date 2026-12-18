@@ -1366,6 +1366,28 @@ describe("toolDispatch", () => {
     await expect(toolDispatch.list_agents({ status: 14 }, ctx)).rejects.toThrow(/must be <= 13/);
   });
 
+  it("list_agents passes spaceId 0 through as the caller's Personal agents and rejects a negative spaceId", async () => {
+    const getAllAgents = vi.fn().mockResolvedValue([]);
+    const apiClient = { getAllAgents } as unknown as SequentumApiClient;
+    const ctx = { apiClient, sendProgress: async () => {}, signal: new AbortController().signal, tasksDeclared: false };
+
+    // Without spaceId the Control Center lists every agent the caller can see, in every space.
+    await toolDispatch.list_agents({ spaceId: 0 }, ctx);
+    expect(getAllAgents).toHaveBeenCalledWith({ pageIndex: 1, recordsPerPage: 50, spaceId: 0 });
+
+    await expect(toolDispatch.list_agents({ spaceId: -1 }, ctx)).rejects.toThrow(/spaceId/);
+  });
+
+  it("points to list_agents with spaceId 0 for Personal agents, never to list_agents without spaceId", () => {
+    const tool = (name: string) => tools.find((t) => t.name === name)!;
+    const listSpaceId = (tool("list_agents").inputSchema.properties as Record<string, { description: string }>).spaceId;
+    expect(listSpaceId.description).toMatch(/0 for the caller's Personal agents/);
+    expect(listSpaceId.description).toMatch(/Omit it to list agents in every space/);
+    const all = JSON.stringify(tools);
+    expect(all).not.toMatch(/list_agents without spaceId/);
+    expect(all).not.toMatch(/rejects spaceId=0/);
+  });
+
   it("exposes a handler for every schedule, billing, and space tool", () => {
     const expected = [
       "list_agent_schedules", "create_agent_schedule", "delete_agent_schedule",

@@ -80,7 +80,7 @@ List web scraping agents with IDs, names, status, and configuration.
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `status` | number | No | Filter by last run status. See [Run Status Values](#run-status-values). `6` Failure and `7` Failed are one filter, and so are `9` Completed and `10` Success. |
-| `spaceId` | number | No | Filter by space (a folder of agents): the space's ID. Use `list_spaces` first to find space IDs. |
+| `spaceId` | number | No | Filter by space (a folder of agents): the space's ID, or `0` for the caller's Personal agents. Omit it to list agents in every space the caller can see. Use `list_spaces` first to find space IDs. |
 | `search` | string | No | Search by agent name (case-insensitive partial match). |
 | `configType` | string | No | Filter by type: `Agent`, `Command`, `Api`, or `Shared`. |
 | `sortColumn` | string | No | Column to sort by: `name`, `lastActivity`, `created`, `updated`, `status`, `configType`. |
@@ -195,7 +195,7 @@ None.
 
 An object with `totalCount`, the number of personal agents. The total excludes archived agents and counts only agents.
 
-> **Note:** "Personal" is not a space and has no `spaceId`, so [`get_space_agent_count`](#get_space_agent_count) and [`search_space_by_name`](#search_space_by_name) cannot be used for it, and `list_agents` rejects `spaceId=0` as invalid.
+> **Note:** "Personal" is not a space and has no `spaceId`, so [`get_space_agent_count`](#get_space_agent_count) and [`search_space_by_name`](#search_space_by_name) cannot be used for it; list it with `list_agents` and `spaceId` `0`.
 
 #### Example Prompts
 
@@ -214,7 +214,7 @@ Renaming an agent to its current name succeeds and changes nothing. A change of 
 
 From the agent's next run, everything built from its name uses the new name. If the agent has no Export Name, its export table name is the agent name, so it changes, and if the agent uses change tracking, it starts over: the next run reports every record as new. Default output file names, `{ConfigName}` in file name patterns and destination folders, and email subjects that use the agent name change too. Files already delivered keep their names.
 
-When the user names the agent instead of giving its id, find it with `search_agents`; if more than one agent matches, ask which one. To rename many agents, for example every agent in a space, the client lists them with `get_space_agents` (or `list_agents` without `spaceId` for Personal agents) and calls `rename_agent` once per agent; the `rename-agents` skill walks through it.
+When the user names the agent instead of giving its id, find it with `search_agents`; if more than one agent matches, ask which one. To rename many agents, for example every agent in a space, the client lists them with `get_space_agents` (or `list_agents` with `spaceId` `0` for Personal agents) and calls `rename_agent` once per agent; the `rename-agents` skill walks through it.
 
 #### Parameters
 
