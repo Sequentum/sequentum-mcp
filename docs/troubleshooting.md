@@ -242,10 +242,12 @@ Each tool call, `sequentum://` resource read and `tasks/cancel` is one API reque
 **Solutions:**
 
 1. **Wait and try again**: wait the seconds the `Rate Limited` message or the MCP server's
-   `Retry-After` gives, or a minute when neither gives one. An update or delete that ended in
-   `Rate Limited` or timed out on your client may already have been applied, or may still apply
-   late (see the retries above), so wait a few minutes after you sent it, then check before
-   changing or repeating it
+   `Retry-After` gives, or a minute when neither gives one, except for the concurrent-session
+   limit below. An update or delete that ended in `Rate Limited` or timed out on your client may
+   already have been applied, or may still apply late (see the retries above), so wait a few
+   minutes after you sent it, then check before changing or repeating it. A start of a run or
+   build that timed out on your client may also have gone through, so check before starting it
+   again
 2. **Reduce request frequency** if running automated scripts
 3. **Give each worker its own connection** (its own OAuth sign-in) to get separate API budgets;
    workers behind one IP address still share the MCP server limit. Signing in, token refreshes
@@ -253,6 +255,13 @@ Each tool call, `sequentum://` resource read and `tasks/cancel` is one API reque
    workers a few at a time rather than all at once
 4. **Use larger pages**: raise `recordsPerPage` (`list_agents` takes up to 100, default 50) so a
    list takes fewer requests
+
+One `Rate Limited` error is not about requests, and waiting a minute does not clear it: when
+`start_agent_build` says "Please wait a moment before retrying." and gives no time, your
+organization has reached its limit on concurrent sessions, which counts every Agent Builder and
+Agent Editor session in the organization, not only yours. Adding connections does not help
+either. Wait for a session to finish, stop a build you no longer need with `stop_agent_build`,
+or ask your administrator to raise the limit.
 
 ---
 
