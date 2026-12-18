@@ -40,7 +40,7 @@ export const tools: Tool[] = [
           type: "number",
           description:
             "Filter by space (a folder of agents): the space's ID, or 0 for the caller's Personal agents. " +
-            "Omit it to list agents in every space the caller can see. Use list_spaces first to find space IDs.",
+            "Omit it to list every agent the caller can see, in a space or not. Use list_spaces first to find space IDs.",
         },
         search: {
           type: "string",

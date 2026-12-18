@@ -80,7 +80,7 @@ List web scraping agents with IDs, names, status, and configuration.
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `status` | number | No | Filter by last run status. See [Run Status Values](#run-status-values). `6` Failure and `7` Failed are one filter, and so are `9` Completed and `10` Success. |
-| `spaceId` | number | No | Filter by space (a folder of agents): the space's ID, or `0` for the caller's Personal agents. Omit it to list agents in every space the caller can see. Use `list_spaces` first to find space IDs. |
+| `spaceId` | number | No | Filter by space (a folder of agents): the space's ID, or `0` for the caller's Personal agents. Omit it to list every agent the caller can see, in a space or not. Use `list_spaces` first to find space IDs. |
 | `search` | string | No | Search by agent name (case-insensitive partial match). |
 | `configType` | string | No | Filter by type: `Agent`, `Command`, `Api`, or `Shared`. |
 | `sortColumn` | string | No | Column to sort by: `name`, `lastActivity`, `created`, `updated`, `status`, `configType`. |

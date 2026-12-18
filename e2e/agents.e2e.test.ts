@@ -94,7 +94,7 @@ describe.each(ERAS)("list_agents spaceId on %s", (era) => {
     }
   };
 
-  it("lists only the caller's Personal agents with spaceId 0, and every space without spaceId", async () => {
+  it("lists only the caller's Personal agents with spaceId 0, and every agent without spaceId", async () => {
     expect(await listIds({ spaceId: 0 })).toEqual([IDS.personalAgent]);
     expect(await listIds({ spaceId: IDS.space })).toEqual([IDS.agent, IDS.secondAgent, IDS.thirdAgent]);
     expect(await listIds({})).toEqual([IDS.agent, IDS.secondAgent, IDS.thirdAgent, IDS.personalAgent]);

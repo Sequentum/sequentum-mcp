@@ -1371,7 +1371,7 @@ describe("toolDispatch", () => {
     const apiClient = { getAllAgents } as unknown as SequentumApiClient;
     const ctx = { apiClient, sendProgress: async () => {}, signal: new AbortController().signal, tasksDeclared: false };
 
-    // Without spaceId the Control Center lists every agent the caller can see, in every space.
+    // 0 is the Control Center's filter for the caller's Personal agents, so it must reach the API, not be dropped.
     await toolDispatch.list_agents({ spaceId: 0 }, ctx);
     expect(getAllAgents).toHaveBeenCalledWith({ pageIndex: 1, recordsPerPage: 50, spaceId: 0 });
 
@@ -1382,7 +1382,8 @@ describe("toolDispatch", () => {
     const tool = (name: string) => tools.find((t) => t.name === name)!;
     const listSpaceId = (tool("list_agents").inputSchema.properties as Record<string, { description: string }>).spaceId;
     expect(listSpaceId.description).toMatch(/0 for the caller's Personal agents/);
-    expect(listSpaceId.description).toMatch(/Omit it to list agents in every space/);
+    // Omitted, it lists every agent the caller can see, Personal agents (an admin's included) as well as spaces.
+    expect(listSpaceId.description).toMatch(/Omit it to list every agent the caller can see, in a space or not/);
     const all = JSON.stringify(tools);
     expect(all).not.toMatch(/list_agents without spaceId/);
     expect(all).not.toMatch(/rejects spaceId=0/);

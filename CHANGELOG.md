@@ -92,8 +92,8 @@
 - **The `rename-agents` prompt and skill rename one agent or many.** They find the agents in a
   space, among the Personal agents or by name, and work out each new name from the current name or
   the agent's own details, asking when a value is unclear and never inventing one. They preview old
-  and new names with any clashes, warn that an agent with no Export Name gets a new export table and
-  restarts change tracking, and confirm before renaming. Then they call `rename_agent` once per agent
+  and new names with any clashes, warn that an agent with no Export Name gets a new export table and,
+  if it uses change tracking, starts it over, and confirm before renaming. Then they call `rename_agent` once per agent
   and report what was renamed, skipped and failed.
 - **`get_agent_build_status` and a finished `start_agent_build` describe the build's `sample`.** The
   Control Center's status now carries the last fresh run's columns, up to 10 rows, the page they came
@@ -119,8 +119,8 @@
 
 - **`list_agents` takes `spaceId: 0` for the caller's Personal agents.** The Control Center has
   read 0 as Personal since 1.49, but the tool refused it, and the `rename_agent` description sent
-  clients to `list_agents` without a `spaceId`, which lists the agents in every space the caller can
-  see. `rename_agent`, `get_personal_agent_count` and the docs now point to `spaceId` `0`.
+  clients to `list_agents` without a `spaceId`, which lists every agent the caller can see, in a
+  space or not. `rename_agent`, `get_personal_agent_count` and the docs now point to `spaceId` `0`.
 - **Prompt text now comes from the skills.** Each prompt message is a short preamble stating the
   arguments, followed by the body of the skill with the same name, so the two cannot drift apart.
 - **`debug-agent` and `compare-runs` treat `possibleCauses` as hints.** They are a keyword match on

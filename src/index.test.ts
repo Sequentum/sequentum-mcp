@@ -909,6 +909,10 @@ describe("MCP Prompts", () => {
       expect(withPolling).toContain("`sess-abc-123`");
       const pollingLine = withPolling.split("\n").find((l) => l.includes("be patient, this is a big site"));
       expect(pollingLine).toMatch(/advisory/i);
+
+      const withRename = preambleOf("rename-agents", { renamePattern: "add a home_ prefix" });
+      const renameLine = withRename.split("\n").find((l) => l.includes("add a home_ prefix"));
+      expect(renameLine).toMatch(/advisory/i);
       const withoutPolling = preambleOf("inspect-agent-draft", { sessionId: "sess-abc-123" });
       expect(withoutPolling).toContain("`sess-abc-123`");
       expect(withoutPolling).not.toMatch(/poll/i);

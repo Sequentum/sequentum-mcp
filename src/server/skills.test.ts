@@ -247,16 +247,63 @@ describe("the workflow skills under SKILLS_ROOT", () => {
 
   it("rename-agents lists only Personal agents, renames by id, and promises only the checks its listings allow", () => {
     const body = skills.bodies.get("rename-agents")!;
-    // Without spaceId, list_agents lists agents in every space, including other users' Personal agents for an admin.
+    // Without spaceId, list_agents lists every agent the caller can see, including other users' Personal agents for an admin.
     expect(body).toMatch(/list_agents with spaceId 0/);
-    expect(body).not.toMatch(/list_agents without spaceId, /);
+    expect(body).not.toMatch(/list_agents without (a )?spaceId (for|to list) (the |their )?Personal/i);
+    expect(body).toMatch(/list_agents without a spaceId lists every agent the caller can see, in a space or not/);
+    // In the Control Center, Home is the dashboard, not the Personal agents.
+    expect(body).not.toMatch(/or "Home" when no space has that name/);
+    expect(body).toMatch(/Home[^\n]*ask whether they mean their Personal agents/);
+    // "Personal" as a space name: ask when a real space has that name, otherwise use the Personal agents.
+    expect(body).toMatch(/If a space named Personal was found, ask the user which they mean/);
+    expect(body).toMatch(/If none was found, use their Personal agents/);
+    // Both cases are handled before the bullet stops on a missing space, in the same bullet.
+    expect(body).toMatch(/If the user named Personal[^\n]*If none was found, use their Personal agents[^\n]*If the user named Home[^\n]*If no other space matches, tell the user and stop/);
+    // A space and agent names together narrow the list to the named agents in that space; unmatched names are asked about.
+    expect(body).toMatch(/named both a space and agents, rename only the named agents in that space/);
+    expect(body).toMatch(/named both a space and agents[^\n]*matches several agents there or none, ask the user/);
+    expect(body).toMatch(/names that matched no agent/);
     // search_agents matches names and descriptions, not ids.
     expect(body).toMatch(/agent id, use get_agent with it/);
-    // The listings never return archived agents, templates, commands or shared files of a space.
+    expect(body).toMatch(/matches several agents or none, or its only match is an agent whose name does not contain it[^\n]*ask the user/);
+    // Archived agents never appear in a listing; templates, commands and shared files are dropped from it.
     expect(body).not.toMatch(/name any archived agents/);
     expect(body).toMatch(/matches no agent, it may be archived/);
     expect(body).toMatch(/If the listing also returned shared files, templates or commands/);
+    expect(body).not.toMatch(/The listings do not show templates, commands, shared files/);
     expect(body).toMatch(/only found when the Control Center refuses it/);
+    // Names are unique within one space, and search_agents results do not say which space an agent is in.
+    expect(body).toMatch(/unique within one space/);
+    expect(body).toMatch(/spaceId from get_agent/);
+    // Personal names are unique per owner, so two owners' Personal agents never clash.
+    expect(body).toMatch(/Personal agents[^\n]*compare the userId too/);
+    // A re-run must not stack a prefix, suffix, replacement or pattern: step 2 works from the name without
+    // what an earlier run added, and step 3 skips by equality, never by a name merely looking like the pattern.
+    expect(body).not.toMatch(/pattern's shape/);
+    expect(body).toMatch(/already starts with the prefix, ends with the suffix, already reads the replacement[^\n]*work from the name without that addition/);
+    expect(body.indexOf("work from the name without that addition")).toBeLessThan(body.indexOf("3. Preview"));
+    expect(body).toMatch(/Skip agents already in the new form: those whose new name equals their current name, letter case included/);
+    expect(body).toMatch(/or already has the pattern's other parts around a part taken from the name\), work from the name without that addition/);
+    expect(body).toMatch(/A name that only looks like the pattern is still renamed/);
+    // A busy reply is a rate limit: an immediate repeat, or the next agent's call, would fail too.
+    expect(body).toMatch(/busy reply means a rate limit was reached: wait the number of seconds it gives \(a minute if it gives none\) before repeating it, and before the next agent's call/);
+    expect(body).toMatch(/If you cannot wait, stop there[^\n]*this one included/);
+    // A timed-out rename may have applied: check before calling it failed, so the revert list stays complete.
+    expect(body).toMatch(/check the agent's current name with get_agent before counting it as failed/);
+    // Only a refusal with a reason proves nothing changed; a 5xx or a dropped connection proves no more than a timeout.
+    expect(body).toMatch(/timeout, server error or busy reply, or its connection drops, repeat the same call once/);
+    expect(body).toMatch(/A name the Control Center refuses comes back with its reason; that refusal means nothing changed, so count that agent as failed/);
+    // A refused repeat proves the first attempt did not land: a repeat of an applied rename succeeds and changes nothing.
+    expect(body).toMatch(/If the repeat is refused with a reason, count the agent as failed with that reason/);
+    expect(body).toMatch(/If neither attempt succeeded or was refused, and either one ended in a timeout, a server error or a dropped connection, the rename may still have been applied/);
+    expect(body).not.toMatch(/busy reply you could not wait out/);
+    // An agent with an unclear end is unknown, never failed or "not yet renamed", even when get_agent reads the old name.
+    expect(body).toMatch(/count it renamed if it already has the new name, and unknown otherwise, never failed/);
+    expect(body).toMatch(/this one included unless an earlier attempt for it ended without a clear answer/);
+    // Step 5 owns the report: unknown agents are listed and kept in the revert list.
+    expect(body).toMatch(/and unknown \(an attempt ended without a clear answer, so the rename may have been applied\)/);
+    expect(body).toMatch(/Keep the old → new list of renamed and unknown agents in the reply/);
+    expect(body).not.toMatch(/old → new list of renamed agents/);
     // created and updated from get_space_agents are not returned by every Control Center.
     expect(body).toMatch(/created and updated when present/);
     // The order for what an agent collects is fixed, and a default name is no value.
