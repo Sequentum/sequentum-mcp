@@ -187,47 +187,81 @@ Error: API Error 404: Not Found
 
 ### API Error 429: Too Many Requests
 
-**Error:** one of
+**Error:** usually one of
 
 ```
 Rate Limited: The Sequentum API rate limit has been reached. Try again in 30 seconds.
 ```
 
+```json
+{"jsonrpc":"2.0","error":{"code":-32010,"message":"Too many requests. Please slow down."},"id":null}
 ```
-HTTP 429, JSON-RPC error -32010: Too many requests. Please slow down.
-```
+
+The second is the body of an HTTP `429` from the MCP server; clients show it in their own words.
+The Sequentum API limit can also show up as:
+
+- `Failed to read resource sequentum://...: Rate limit exceeded. Please try again later.` when
+  reading an MCP resource;
+- a build status card saying "Could not read the build status during this check", from
+  `start_agent_build` or `get_agent_build_status`. The build keeps running: check it again with
+  `get_agent_build_status` and its `sessionId` rather than starting it again;
+- with MCP Tasks, `tasks/get` answering "Build status is temporarily unavailable; keep polling.",
+  and `tasks/cancel` failing with "Could not cancel the build";
+- a tool timeout, on clients that end tool calls after about a minute (see the retries below).
 
 **Cause:** One of two rate limits was hit, each 100 requests per 60-second window:
 
 - **Sequentum API** (`Rate Limited`): counted per credential. Through MCP, the credential is your
   client's OAuth access token, so each connected client has its own budget, separate from REST
-  API calls made with an API key, even on the same account.
-- **MCP server** (`-32010`): counted per client IP address, shared by every client connecting
-  from it. Every MCP request counts, not only tool calls. It answers with HTTP `429` and a
-  `Retry-After` header.
+  API calls made with an API key, even on the same account. Sessions, conversations or workers
+  that share one connection share its budget.
+- **MCP server** (`-32010`): counted per IP address the MCP server sees, shared by every client
+  connecting from it. With a hosted client, such as Claude.ai, ChatGPT or the Claude API's MCP
+  connector, that is the platform's address, not yours, and its other users may share it. Every
+  MCP request counts, not only tool calls. It answers with HTTP `429` and a `Retry-After` header.
 
-Each tool call is one API request, except:
+Each tool call, `sequentum://` resource read and `tasks/cancel` is one API request, except:
 
+- `get_agent_build_status` and `start_agent_build` add a screenshot read when they return new
+  sample rows or a finished build.
 - `get_agent_build_status` with `waitSeconds` checks the build while it waits: up to about 15
   requests.
-- `start_agent_build`, when it waits for the build (the default for clients without MCP Tasks),
-  makes 1 request to start it plus up to about 13 status checks. With MCP Tasks, each
-  `tasks/get` poll is one request.
-- Reads, updates and deletes are retried up to 3 times when the API answers `429`, `502`, `503`
-  or `504`, or times out, and each retry is another request: up to 4 per call. Renames, and
-  tools that start, stop, kill, create, enable, disable, restore, move or run something, send
-  their request once.
-
-Reading an MCP resource is also one API request, and so is `tasks/cancel`.
+- `start_agent_build`, when it waits for the build (the default), makes 1 request to start it
+  plus up to about 13 status checks. With `waitForCompletion` set to `false` it makes only the 1
+  request. When your client uses MCP Tasks and the server offers them, it does not wait either,
+  and each `tasks/get` poll is one request. The server asks clients to poll every 5 seconds:
+  about 12 requests a minute for each running build, more if the client polls faster.
+- Reads, updates and deletes, resource reads included, are retried up to 3 times when the API
+  answers `429`, `502`, `503` or `504`, or times out, and each retry is another request: up to 4
+  per call. After a `429`, each retry first waits as long as the API asks, up to 30 seconds, and
+  each attempt times out after 30 seconds, so a call can take up to about two minutes to fail.
+  Renames, and tools that start, stop, kill, create, enable, disable, restore, move or run
+  something, send their request once.
+- Reading a `skill://` resource makes no API request.
 
 **Solutions:**
 
-1. **Wait and try again**: the API error says how many seconds; the MCP server's `429` carries
-   `Retry-After`
+1. **Wait and try again**: wait the seconds the `Rate Limited` message or the MCP server's
+   `Retry-After` gives, or a minute when neither gives one, except for the concurrent-session
+   limit below. An update or delete that ended in `Rate Limited` or timed out on your client may
+   already have been applied, or may still apply late (see the retries above), so wait a few
+   minutes after you sent it, then check before changing or repeating it. A start of a run or
+   build that timed out on your client may also have gone through, so check before starting it
+   again
 2. **Reduce request frequency** if running automated scripts
-3. **Give each worker its own connection** (its own OAuth token) to get separate API budgets;
-   workers behind one IP address still share the MCP server limit
-4. **Use pagination** with `pageIndex` and `recordsPerPage` to reduce data per request
+3. **Give each worker its own connection** (its own OAuth sign-in) to get separate API budgets;
+   workers behind one IP address still share the MCP server limit. Signing in, token refreshes
+   and client registrations are rate-limited too, so set connections up ahead of time and start
+   workers a few at a time rather than all at once
+4. **Use larger pages**: raise `recordsPerPage` (`list_agents` takes up to 100, default 50) so a
+   list takes fewer requests
+
+One `Rate Limited` error is not about requests, and waiting a minute does not clear it: when
+`start_agent_build` says "Please wait a moment before retrying." and gives no time, your
+organization has reached its limit on concurrent sessions, which counts every Agent Builder and
+Agent Editor session in the organization, not only yours. Adding connections does not help
+either. Wait for a session to finish, stop a build you no longer need with `stop_agent_build`,
+or ask your administrator to raise the limit.
 
 ---
 
