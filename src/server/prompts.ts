@@ -16,7 +16,25 @@ import type { Prompt, PromptMessage } from "@modelcontextprotocol/server";
 // Prompt Definitions
 // ==========================================
 
-export const prompts: Prompt[] = [
+export type PromptArgument = NonNullable<Prompt["arguments"]>[number] & {
+  /** The description to serve instead while `tool` is hidden, for one that promises what the tool does. */
+  withoutTool?: { tool: string; description: string };
+};
+
+export interface PromptDefinition extends Omit<Prompt, "arguments"> {
+  arguments?: PromptArgument[];
+}
+
+/** An argument's description, given which tools are served. */
+export function promptArgumentDescription(
+  argument: PromptArgument,
+  isToolServed: (name: string) => boolean
+): string | undefined {
+  const { withoutTool } = argument;
+  return withoutTool && !isToolServed(withoutTool.tool) ? withoutTool.description : argument.description;
+}
+
+export const prompts: PromptDefinition[] = [
   {
     name: "debug-agent",
     description:
@@ -190,6 +208,12 @@ export const prompts: Prompt[] = [
         description:
           "Optional name of the space (a folder of agents) to save the agent to; it is created if it does not exist. " +
           "If omitted, the agent is saved to the caller's Personal agents.",
+        withoutTool: {
+          tool: "create_space",
+          description:
+            "Optional name of an existing space (a folder of agents) to save the agent to. " +
+            "If omitted, the agent is saved to the caller's Personal agents.",
+        },
         required: false,
       },
     ],
@@ -273,8 +297,9 @@ const ARG_LABELS: Readonly<Record<string, string>> = {
 
 /**
  * How a skill finds the space the user named, creating it when it does not exist. The skills
- * `organize-agents` and `build-agent-from-prompt` carry this text verbatim; it is kept here as
- * the reference those skills are tested against.
+ * `organize-agents` and `build-agent-from-prompt` serve this text verbatim when create_space is
+ * served (`build-agent-from-prompt` wraps the create_space steps in an if-tool block); it is kept
+ * here as the reference those skills are tested against.
  *
  * The list_spaces fallback exists because the Control Center's search by name matches exact
  * letter case, while create_space's duplicate check ignores it: without the fallback a name

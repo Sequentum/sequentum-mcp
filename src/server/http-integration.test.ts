@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
-import { startHttpServer } from "./http-server.js";
+import { startHttpServer as startRealHttpServer } from "./http-server.js";
+import { ALL_TOOLS_SERVED } from "./availability.js";
+import type { ControlCenterRoutesSource } from "../utils/control-center-routes.js";
 import glamaClaim from "./well-known/glama.json" with { type: "json" };
 import { MCP_RATE_LIMIT_MAX, MCP_TASKS_ENABLED, RATE_LIMIT_ERROR_CODE } from "./constants.js";
 import { connect } from "node:net";
@@ -9,6 +11,22 @@ import type { ResourceScopesSource } from "../utils/resource-scopes.js";
 import { API_CONTENT_SECURITY_POLICY } from "./csp.js";
 import { LANDING_PAGE_CSP } from "./landing-page.js";
 import { createHash } from "node:crypto";
+
+/**
+ * startHttpServer with a Control Center route source that never fetches: the default one reads
+ * `{apiBaseUrl}/swagger/v1/swagger.json`, which would reach the network or the mock upstreams
+ * below. Every tool is served, as with an unreadable swagger. A test may pass its own.
+ */
+const startHttpServer: typeof startRealHttpServer = (apiBaseUrl, issuer, version, port, host, options = {}) => {
+  const controlCenterRoutes: ControlCenterRoutesSource = {
+    refresh: async () => {},
+    availability: () => ALL_TOOLS_SERVED,
+    status: () => ({ status: "unchecked", checkedAt: null }),
+    start: () => {},
+    stop: () => {},
+  };
+  return startRealHttpServer(apiBaseUrl, issuer, version, port, host, { controlCenterRoutes, ...options });
+};
 
 const ENVELOPE = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -1596,7 +1614,13 @@ describe("the MCP Tasks setting on /health and in the startup line", () => {
   it.each([true, false])("reports tasks: %s when the option says so", async (tasksEnabled) => {
     const base = await start({ tasksEnabled });
     const body = (await (await fetch(`${base}/health`)).json()) as Record<string, unknown>;
-    expect(body).toEqual({ status: "ok", version: "9.9.9", transport: "streamable-http", tasks: tasksEnabled });
+    expect(body).toEqual({
+      status: "ok",
+      version: "9.9.9",
+      transport: "streamable-http",
+      tasks: tasksEnabled,
+      controlCenterRoutes: { status: "unchecked", checkedAt: null, hiddenTools: {}, hiddenSkills: [] },
+    });
   });
 
   it("follows MCP_TASKS_ENABLED when the option is left out", async () => {
