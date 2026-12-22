@@ -231,8 +231,8 @@ export interface ServedSurface {
  * The factory runs once per HTTP request, so nothing caller-specific — not the
  * McpServer, not the API client, not the caller's token — survives between
  * requests. The one shared object is the served surface (`options.surface`, else `skills`
- * with every tool): static, public skill text loaded at startup and attached to every
- * per-request server, swapped whole when the Control Center's routes change. The token
+ * with every tool): static, public skill text attached to every per-request server, and
+ * swapped whole when the Control Center's routes change. The token
  * is read from the request's Authorization header: the SDK deliberately does not
  * populate `ctx.authInfo` from headers (it is strictly pass-through for
  * callers that have already validated a token), so `ctx.requestInfo` is the
@@ -244,7 +244,7 @@ export interface ServedSurface {
  *
  * @param apiBaseUrl - Base URL of the Sequentum API
  * @param version - The server version string from package.json
- * @param skills - The skills from loadWorkflowSkills, shared by every request
+ * @param skills - The skills from loadWorkflowSkills to serve when `options.surface` is omitted
  * @param options - Passed through to createMcpServer (`tasksEnabled` defaults to MCP_TASKS_ENABLED; `controlCenterUrl` is the public origin build results link to)
  * @param options.surface - Read on every request: the availability and skills to serve. Omitted,
  *   every request serves `skills` with every tool.

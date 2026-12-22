@@ -13,7 +13,8 @@ import {
   type WorkflowSkills,
 } from "./skills.js";
 import { ALL_TOOLS_SERVED, computeAvailability } from "./availability.js";
-import { routeKeysFromSwagger, swaggerFromRouteList } from "./cc-routes.js";
+import { routeKey, routeKeysFromSwagger, swaggerFromRouteList } from "./cc-routes.js";
+import { TOOL_ROUTES } from "./tool-scopes.js";
 import { McpServer } from "@modelcontextprotocol/server";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { AGENT_BUILD_STATUS_BRANCHES, SPACE_RESOLUTION_STEPS, prompts } from "./prompts.js";
@@ -101,6 +102,13 @@ describe("loadWorkflowSkills", () => {
     // skip the invalid one with a warning, so only a SkillCatalogError proves strict is on.
     const dir = fixture({ a: skillMd("a"), x: skillMd("y") });
     await expect(loadWorkflowSkills(dir, ["a"], ["x"])).rejects.toThrow(SkillCatalogError);
+  });
+
+  it("rejects a SKILL.md that is not valid UTF-8", async () => {
+    const dir = fixture({ a: skillMd("a") });
+    const path = join(dir, "a", "SKILL.md");
+    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from([0xff, 0x0a])]));
+    await expect(loadWorkflowSkills(dir, ["a"], [])).rejects.toThrow(SkillCatalogError);
   });
 });
 
@@ -521,10 +529,13 @@ describe("skills under the prod Control Center's routes", () => {
     }
   });
 
-  it("every prod-hidden tool a skill names is required by it or sits only in an if-tool block for it", () => {
+  // A reference skill is always served, so it may name a tool only an old Control Center lacks,
+  // but not one that production lacks.
+  it("every tool a skill names is required by it or sits only in an if-tool block for it", () => {
     for (const { name: folder } of skillFolders) {
       const raw = readFileSync(join(SKILLS_ROOT, folder, "SKILL.md"), "utf8");
-      for (const tool of prod.hiddenTools.keys()) {
+      const checked = REFERENCE_SKILLS.includes(folder) ? [...prod.hiddenTools.keys()] : tools.map((t) => t.name);
+      for (const tool of checked) {
         if (SKILL_REQUIRED_TOOLS[folder]?.includes(tool)) continue;
         // Remove both branches of this tool's own blocks; what is left must not name it.
         const outside = raw.replace(
@@ -553,16 +564,33 @@ describe("skills with every tool served", () => {
 });
 
 describe("SKILL_REQUIRED_TOOLS", () => {
-  it("names only workflow skills and registered tools", () => {
+  it("names only prompt skills and registered tools", () => {
     const toolNames = new Set(tools.map((t) => t.name));
-    const skillNames = new Set([...prompts.map((p) => p.name), ...REFERENCE_SKILLS]);
+    const skillNames = new Set(prompts.map((p) => p.name));
     for (const [skill, required] of Object.entries(SKILL_REQUIRED_TOOLS)) {
       expect(skillNames.has(skill), skill).toBe(true);
       for (const tool of required) expect(toolNames.has(tool), tool).toBe(true);
     }
-    expect(SKILL_REQUIRED_TOOLS).toEqual({
-      "organize-agents": ["create_space", "move_agents_to_space"],
-      "rename-agents": ["rename_agent"],
-    });
+  });
+
+  it("hides a skill and its prompt's body when any tool it needs is hidden", async () => {
+    const hidden = "GET /api/v1/analytics/agents/{}/latest-failure";
+    const keys = Object.values(TOOL_ROUTES).flatMap((routes) => routes.map((r) => routeKey(r.method, r.path)));
+    const older = computeAvailability(new Set(keys.filter((key) => key !== hidden)));
+    expect([...older.hiddenTools.keys()]).toEqual(["get_latest_failure"]);
+    const skills = await loadWorkflowSkills(SKILLS_ROOT, undefined, undefined, older);
+    expect([...skills.hidden].sort()).toEqual(["debug-agent", "space-overview"]);
+    expect(skills.bodies.has("debug-agent")).toBe(false);
+  });
+
+  it("never hides a skill another skill links to", async () => {
+    const nothing = computeAvailability(new Set());
+    const { hidden } = await loadWorkflowSkills(SKILLS_ROOT, undefined, undefined, nothing);
+    for (const { name: folder } of readdirSync(SKILLS_ROOT, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+      const raw = readFileSync(join(SKILLS_ROOT, folder, "SKILL.md"), "utf8");
+      for (const [, linked] of raw.matchAll(/skill:\/\/([a-z-]+)/g)) {
+        expect(hidden.has(linked!), `${folder} links to ${linked}`).toBe(false);
+      }
+    }
   });
 });

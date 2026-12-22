@@ -20,7 +20,7 @@ import { SequentumApiClient } from "../api/api-client.js";
 import { ApiRequestError, RateLimitError, AuthenticationError } from "../api/types.js";
 import { tools } from "./tools.js";
 import { resources, resourceTemplates, readResource } from "./resources.js";
-import { prompts, getPromptMessages } from "./prompts.js";
+import { prompts, getPromptMessages, promptArgumentDescription } from "./prompts.js";
 import type { WorkflowSkills } from "./skills.js";
 import { toolDispatch, type ProgressFn } from "./tools/index.js";
 import { RESOURCE_SCOPES, TOOL_SCOPES, scopeChallengeFor } from "./tool-scopes.js";
@@ -404,7 +404,10 @@ export function createMcpServer(
         argsSchema: fromJsonSchema<Record<string, string>>({
           type: "object",
           properties: Object.fromEntries(
-            promptArgs.map((a) => [a.name, { type: "string", description: a.description }])
+            promptArgs.map((a) => [
+              a.name,
+              { type: "string", description: promptArgumentDescription(a, availability.isToolServed) },
+            ])
           ),
           required: promptArgs.filter((a) => a.required).map((a) => a.name),
         }),

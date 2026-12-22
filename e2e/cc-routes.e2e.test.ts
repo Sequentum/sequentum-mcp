@@ -39,7 +39,7 @@ describe("health", () => {
   });
 });
 
-describe.each(ERAS)("a Control Center without %s's POST /api/v1/spaces", (era) => {
+describe.each(ERAS)("a Control Center without POST /api/v1/spaces, on %s", (era) => {
   let client: Client;
 
   beforeAll(async () => {

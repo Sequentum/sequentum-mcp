@@ -13,8 +13,8 @@
  * `SeControlCenter.Tests/OAuth/TestExternalV1ScopeMap.cs` in se4-main. The table below copies
  * the rows for the actions this server calls, keyed the same way, so the two can be compared
  * line by line. A second table gives each action's route, read from the calls in
- * src/api/api-client.ts. Each tool and resource then names the actions it calls, and its scopes
- * and routes are derived from them rather than restated. When a tool starts calling another
+ * src/api/api-client.ts. Each tool and resource then names the actions it calls; its scopes, and
+ * a tool's routes, are derived from them rather than restated. When a tool starts calling another
  * endpoint, or the Control Center moves an action to a different scope or route, update the
  * rows here.
  */
@@ -191,12 +191,8 @@ const TOOL_ACTIONS: Readonly<Record<string, readonly ControlCenterAction[]>> = {
   get_records_summary: ["ApiAnalyticsController.GetRecordsSummary"],
   get_run_diagnostics: ["ApiAnalyticsController.GetRunDiagnostics"],
   get_latest_failure: ["ApiAnalyticsController.GetLatestFailure"],
-  // Starts the session, polls its status until done, and stops it if the client cancels.
-  start_agent_build: [
-    "ApiAgentBuilderController.StartSession",
-    "ApiAgentBuilderController.GetStatus",
-    "ApiAgentBuilderController.StopSession",
-  ],
+  // Starts the session and polls its status; it never stops it, even when the client cancels.
+  start_agent_build: ["ApiAgentBuilderController.StartSession", "ApiAgentBuilderController.GetStatus"],
   get_agent_build_status: ["ApiAgentBuilderController.GetStatus"],
   stop_agent_build: ["ApiAgentBuilderController.StopSession"],
 };

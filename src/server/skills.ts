@@ -24,10 +24,89 @@ export const REFERENCE_SKILLS: readonly string[] = [
   "schedule-editing",
 ];
 
-/** Skill name -> the tools it cannot work without. A skill is hidden while any of them is. */
+/**
+ * Workflow skill name -> every tool its SKILL.md names outside an if-tool block for that tool. A
+ * skill is hidden while any of them is, so its steps never send the model to a hidden tool.
+ * Reference skills have no entry: they explain behaviour, and other skills link to them, so they
+ * are always served.
+ */
 export const SKILL_REQUIRED_TOOLS: Readonly<Record<string, readonly string[]>> = {
-  "organize-agents": ["create_space", "move_agents_to_space"],
-  "rename-agents": ["rename_agent"],
+  "agent-health-check": [
+    "search_agents",
+    "get_agent",
+    "get_agent_runs",
+    "list_agent_schedules",
+    "get_agent_versions",
+  ],
+  "build-agent-from-prompt": [
+    "start_agent_build",
+    "search_space_by_name",
+    "list_spaces",
+    "get_agent_build_status",
+    "get_agent",
+    "list_agents",
+  ],
+  "compare-runs": ["search_agents", "get_agent_runs", "get_run_diagnostics"],
+  "cost-analysis": [
+    "get_credits_balance",
+    "get_agents_usage",
+    "get_agent_cost_breakdown",
+    "get_agent_runs_cost",
+  ],
+  "daily-operations-report": [
+    "get_runs_summary",
+    "get_records_summary",
+    "get_credits_balance",
+    "get_spending_summary",
+    "get_scheduled_runs",
+  ],
+  "debug-agent": ["search_agents", "get_agent_runs", "get_latest_failure", "get_run_diagnostics"],
+  "inspect-agent-draft": ["get_agent_build_status", "start_agent_build", "get_agent", "list_agents"],
+  "organize-agents": [
+    "search_space_by_name",
+    "list_spaces",
+    "create_space",
+    "search_agents",
+    "move_agents_to_space",
+    "get_space_agents",
+  ],
+  "rename-agents": [
+    "search_space_by_name",
+    "list_spaces",
+    "get_space_agents",
+    "list_agents",
+    "get_agent",
+    "search_agents",
+    "rename_agent",
+  ],
+  "run-and-monitor": [
+    "search_agents",
+    "get_agent",
+    "start_agent",
+    "get_run_status",
+    "get_run_files",
+    "get_run_diagnostics",
+  ],
+  "schedule-agent": [
+    "search_agents",
+    "get_agent",
+    "list_agent_schedules",
+    "update_agent_schedule",
+    "create_agent_schedule",
+  ],
+  "space-overview": [
+    "search_space_by_name",
+    "get_space",
+    "get_space_agent_count",
+    "get_space_agents",
+    "get_latest_failure",
+  ],
+  "spending-report": [
+    "get_credits_balance",
+    "get_spending_summary",
+    "get_agents_usage",
+    "get_credit_history",
+  ],
 };
 
 export interface WorkflowSkills {
@@ -43,8 +122,8 @@ const IF_TOOL = /^<!-- if-tool: ([a-z_]+) -->$/;
 
 /**
  * Resolves `<!-- if-tool: <name> -->` … optional `<!-- else -->` … `<!-- end-if -->` blocks,
- * each marker alone on its own line starting at column 0: keeps the branch that matches whether the tool is served and
- * drops the marker lines. Throws on nesting, a missing `end-if`, a stray `else` or `end-if`,
+ * each marker alone on its own line starting at column 0: keeps the branch that matches whether
+ * the tool is served and drops the marker lines. Throws on nesting, a missing `end-if`, a stray `else` or `end-if`,
  * a malformed marker, or an unknown tool name.
  */
 export function resolveToolConditionals(
@@ -89,10 +168,10 @@ export function resolveToolConditionals(
 }
 
 function checkRequiredTools(): void {
-  const skillNames = new Set([...prompts.map((p) => p.name), ...REFERENCE_SKILLS]);
+  const skillNames = new Set(prompts.map((p) => p.name));
   const toolNames = new Set(tools.map((t) => t.name));
   for (const [skill, required] of Object.entries(SKILL_REQUIRED_TOOLS)) {
-    if (!skillNames.has(skill)) throw new Error(`SKILL_REQUIRED_TOOLS names an unknown skill: ${skill}`);
+    if (!skillNames.has(skill)) throw new Error(`SKILL_REQUIRED_TOOLS names a skill without a prompt: ${skill}`);
     const unknown = required.filter((tool) => !toolNames.has(tool));
     if (unknown.length > 0) {
       throw new Error(`SKILL_REQUIRED_TOOLS names unknown tools for ${skill}: ${unknown.join(", ")}`);
@@ -116,10 +195,14 @@ function availabilitySkillFiles(
     async read(path) {
       const bytes = await base.read(path);
       if (!SKILL_MD.test(path)) return bytes;
-      const text = new TextDecoder().decode(bytes);
-      return new TextEncoder().encode(
-        resolveToolConditionals(text, (name) => availability.isToolServed(name)),
-      );
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        return bytes; // Not UTF-8: the SDK's strict load rejects it by name.
+      }
+      const resolved = resolveToolConditionals(text, (name) => availability.isToolServed(name));
+      return resolved === text ? bytes : new TextEncoder().encode(resolved);
     },
   };
 }

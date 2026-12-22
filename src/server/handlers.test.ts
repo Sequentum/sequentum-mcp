@@ -2185,10 +2185,12 @@ describe("serverCapabilitySummary", () => {
   const servedOnly = (...served: string[]) => (name: string) =>
     !(SPACE_ACTION_TOOLS as readonly string[]).includes(name) || served.includes(name);
 
-  it("equals SERVER_CAPABILITY_SUMMARY when every space tool is served", () => {
-    expect(serverCapabilitySummary(() => true)).toBe(SERVER_CAPABILITY_SUMMARY);
+  it("names every space action when every space tool is served", () => {
+    expect(SERVER_CAPABILITY_SUMMARY).toContain(
+      "spaces (folders of agents), including creating and renaming them and moving agents into them, credits"
+    );
     expect(serverCapabilitySummary(servedOnly(...SPACE_ACTION_TOOLS))).toBe(SERVER_CAPABILITY_SUMMARY);
-    expect(serverInstructions(() => true)).toBe(SERVER_INSTRUCTIONS);
+    expect(SERVER_INSTRUCTIONS).toBe(`${SERVER_CAPABILITY_SUMMARY}\n\n${SUFFICIENCY_POLICY}`);
   });
 
   it("drops the clause when no space action is served", () => {
@@ -2215,7 +2217,13 @@ describe("serverCapabilitySummary", () => {
     }
   });
 
-  it("joins a verb pair with the move action", () => {
+  it("joins creating and renaming without the move action", () => {
+    expect(serverCapabilitySummary(servedOnly("create_space", "rename_space"))).toContain(
+      "spaces (folders of agents), including creating and renaming them, credits"
+    );
+  });
+
+  it("joins one verb with the move action", () => {
     expect(serverCapabilitySummary(servedOnly("create_space", "move_agents_to_space"))).toContain(
       "spaces (folders of agents), including creating them and moving agents into them, credits"
     );
@@ -2254,6 +2262,15 @@ describe("createMcpServer with an availability", () => {
     expect(names).not.toContain("organize-agents");
     expect(names).not.toContain("rename-agents");
     expect(names).toHaveLength(prompts.length - prodSkills.hidden.size);
+  });
+
+  it("does not promise to create a space in a prompt argument when create_space is hidden", async () => {
+    const spaceName = (await client.listPrompts()).prompts
+      .find((p) => p.name === "build-agent-from-prompt")
+      ?.arguments?.find((a) => a.name === "spaceName");
+    expect(spaceName?.description).toContain("existing space (a folder of agents)");
+    expect(spaceName?.description).toContain("Personal agents");
+    expect(spaceName?.description).not.toMatch(/created/);
   });
 
   it("leaves the hidden space actions out of the instructions", () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { createControlCenterRoutesSource } from "./control-center-routes.js";
-import { ALL_TOOLS_SERVED } from "../server/availability.js";
+import { ALL_TOOLS_SERVED, type Availability } from "../server/availability.js";
 import { swaggerFromRouteList } from "../server/cc-routes.js";
 
 const API = "https://api.example.test";
@@ -135,7 +135,6 @@ describe("createControlCenterRoutesSource", () => {
     const onChange = vi.fn();
     await source.refresh();
     source.start(onChange);
-    const previous = source.availability();
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchFn).toHaveBeenCalledTimes(2);
@@ -144,8 +143,8 @@ describe("createControlCenterRoutesSource", () => {
     fetchFn.mockImplementation(() => Promise.resolve(json(qaDoc)));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(onChange).toHaveBeenCalledTimes(1);
-    const [next, prev] = onChange.mock.calls[0] as [typeof previous, typeof previous];
-    expect(prev).toBe(previous);
+    const [next] = onChange.mock.calls[0] as [Availability];
+    expect(next).toBe(source.availability());
     expect(next.hiddenTools.size).toBe(0);
     expect(logs.some((l) => l.startsWith("[cc-routes] hidden tools changed: none"))).toBe(true);
     source.stop();
@@ -157,16 +156,21 @@ describe("createControlCenterRoutesSource", () => {
     expect(line).toContain("POST /api/v1/spaces");
   });
 
-  it("does not fetch inside the cooldown after a failed attempt", async () => {
+  it("retries a failed read at the next refresh, even when the clock reads just under the interval", async () => {
     const fetchFn = vi.fn().mockRejectedValue(new Error("down"));
-    const source = make(fetchFn, { failureCooldownMs: 60_000 });
+    const source = make(fetchFn, { refreshMs: 60_000 });
+    source.start(() => {});
     await source.refresh();
-    clock += 30_000;
-    await source.refresh();
-    expect(fetchFn).toHaveBeenCalledTimes(1);
-    clock += 31_000;
-    await source.refresh();
+    clock += 59_999;
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchFn).toHaveBeenCalledTimes(2);
+    source.stop();
+  });
+
+  it.each(["/", "//"])("drops a trailing %s from the base URL", async (slashes) => {
+    const fetchFn = vi.fn().mockImplementation(() => Promise.resolve(json(prodDoc)));
+    await createControlCenterRoutesSource(`${API}${slashes}`, { fetchFn: fetchFn as unknown as typeof fetch, now, log: () => {} }).refresh();
+    expect(fetchFn.mock.calls[0]?.[0]).toBe(`${API}/swagger/v1/swagger.json`);
   });
 
   it("shares one fetch between concurrent refreshes", async () => {
@@ -211,7 +215,16 @@ describe("createControlCenterRoutesSource", () => {
     source.stop();
   });
 
-  it("clamps a tiny refresh interval to the failure cooldown floor", async () => {
+  it("caps an interval too long for a Node timer, which would otherwise fire every millisecond", () => {
+    const spy = vi.spyOn(globalThis, "setInterval");
+    const source = make(vi.fn(), { refreshMs: 2_592_000_000 });
+    source.start(() => {});
+    expect(spy).toHaveBeenCalledWith(expect.any(Function), 2_147_483_647);
+    source.stop();
+    spy.mockRestore();
+  });
+
+  it("raises a tiny refresh interval to the one-minute floor", async () => {
     const fetchFn = vi.fn().mockImplementation(() => Promise.resolve(json(prodDoc)));
     const source = make(fetchFn, { refreshMs: 0 });
     source.start(() => {});

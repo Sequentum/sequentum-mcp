@@ -4,32 +4,34 @@
  * Reads `GET {apiBaseUrl}/swagger/v1/swagger.json` anonymously and turns it into an
  * {@link Availability}: tools whose routes the Control Center lacks are hidden. Fail-open:
  * before the first good read every tool is served, and a failed or malformed read keeps the
- * last good set (status `stale`) rather than reverting. Fetch, in-flight de-dup and failure
- * cooldown follow `resource-scopes.ts`.
+ * last good set (status `stale`) rather than reverting. Fetch and in-flight de-dup follow
+ * `resource-scopes.ts`; there is no failure cooldown, because only startup and the timer read.
  */
 
 import { ALL_TOOLS_SERVED, computeAvailability, type Availability } from "../server/availability.js";
 import { routeKey, routeKeysFromSwagger } from "../server/cc-routes.js";
 import { CC_ROUTES_REFRESH_MS } from "../server/constants.js";
-import { TOOL_ROUTES } from "../server/tool-scopes.js";
+import { CONTROL_CENTER_ACTION_ROUTES } from "../server/tool-scopes.js";
 
 export type RoutesStatus = "unchecked" | "ok" | "stale";
 
-export const CC_ROUTES_FAILURE_COOLDOWN_MS = 60_000;
+const MIN_REFRESH_MS = 60_000;
+/** The longest delay a Node timer holds; a longer one fires every millisecond instead. */
+const MAX_REFRESH_MS = 2_147_483_647;
 const CC_ROUTES_FETCH_TIMEOUT_MS = 5_000;
 
 // A document that lacks the route every Control Center serves (the agent list) is not the
 // Control Center's swagger, or is a partial one: reading it as truth would hide every tool.
-const BASELINE_ROUTE = TOOL_ROUTES.list_agents![0]!;
+const BASELINE_ROUTE = CONTROL_CENTER_ACTION_ROUTES["ApiAgentController.GetAllAgents"];
 const BASELINE_KEY = routeKey(BASELINE_ROUTE.method, BASELINE_ROUTE.path);
 
 export interface ControlCenterRoutesSource {
-  /** Fetch now unless one is in flight or a failed attempt is inside the cooldown. Never rejects. */
+  /** Fetch now, or join the fetch in flight. Never rejects. */
   refresh(): Promise<void>;
   availability(): Availability;
   status(): { status: RoutesStatus; checkedAt: string | null };
   /** Refresh on a timer; `onChange` runs when the set of hidden tools changes. */
-  start(onChange: (next: Availability, previous: Availability) => void): void;
+  start(onChange: (next: Availability) => void): void;
   stop(): void;
 }
 
@@ -37,7 +39,6 @@ export interface ControlCenterRoutesOptions {
   fetchFn?: typeof fetch;
   now?: () => number;
   refreshMs?: number;
-  failureCooldownMs?: number;
   log?: (line: string) => void;
 }
 
@@ -51,21 +52,19 @@ export function createControlCenterRoutesSource(
 ): ControlCenterRoutesSource {
   const fetchFn = options.fetchFn ?? fetch;
   const now = options.now ?? Date.now;
-  const cooldownMs = options.failureCooldownMs ?? CC_ROUTES_FAILURE_COOLDOWN_MS;
-  // A zero or tiny interval would refetch continuously: never go below the failure cooldown floor.
-  const refreshMs = Math.max(options.refreshMs ?? CC_ROUTES_REFRESH_MS, CC_ROUTES_FAILURE_COOLDOWN_MS);
+  // A tiny interval, or one too long for a Node timer, would refetch continuously.
+  const refreshMs = Math.min(Math.max(options.refreshMs ?? CC_ROUTES_REFRESH_MS, MIN_REFRESH_MS), MAX_REFRESH_MS);
   const log = options.log ?? ((line: string) => console.error(line));
-  const url = `${apiBaseUrl}/swagger/v1/swagger.json`;
+  // SequentumApiClient accepts a base URL with a trailing slash, so this must too.
+  const url = `${apiBaseUrl.replace(/\/+$/, "")}/swagger/v1/swagger.json`;
 
   let current: Availability = ALL_TOOLS_SERVED;
-  let hasGoodSet = false;
+  /** When the last good read finished; null until the first one. */
   let checkedAt: number | null = null;
   let failing = false;
-  let lastAttemptAt = 0;
-  let lastAttemptFailed = false;
   let inFlight: Promise<void> | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
-  let onChange: ((next: Availability, previous: Availability) => void) | null = null;
+  let onChange: ((next: Availability) => void) | null = null;
 
   async function readRouteKeys(): Promise<Set<string>> {
     const controller = new AbortController();
@@ -85,31 +84,27 @@ export function createControlCenterRoutesSource(
   }
 
   async function attempt(): Promise<void> {
-    let changed: { next: Availability; previous: Availability } | null = null;
+    let changed: Availability | null = null;
     try {
       const next = computeAvailability(await readRouteKeys());
-      lastAttemptFailed = false;
       checkedAt = now();
       if (failing) log("[cc-routes] swagger readable again");
       failing = false;
-      const previous = current;
-      hasGoodSet = true;
-      if (next.key !== previous.key) {
+      if (next.key !== current.key) {
         current = next;
         log(`[cc-routes] hidden tools changed: ${next.key || "none"} (missing: ${describeMissing(next) || "none"})`);
-        changed = { next, previous };
+        changed = next;
       }
     } catch (error) {
-      lastAttemptFailed = true;
       if (!failing) {
         const reason = error instanceof Error ? error.message : String(error);
-        log(`[cc-routes] swagger unreadable: ${reason}; keeping ${hasGoodSet ? "last set" : "every tool"}`);
+        log(`[cc-routes] swagger unreadable: ${reason}; keeping ${checkedAt === null ? "every tool" : "last set"}`);
       }
       failing = true;
     }
     if (changed !== null && onChange !== null) {
       try {
-        onChange(changed.next, changed.previous);
+        onChange(changed);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         log(`[cc-routes] change listener failed: ${reason}`);
@@ -119,8 +114,6 @@ export function createControlCenterRoutesSource(
 
   function refresh(): Promise<void> {
     if (inFlight) return inFlight;
-    if (lastAttemptFailed && now() - lastAttemptAt < cooldownMs) return Promise.resolve();
-    lastAttemptAt = now();
     inFlight = attempt().finally(() => {
       inFlight = null;
     });
@@ -131,11 +124,8 @@ export function createControlCenterRoutesSource(
     refresh,
     availability: () => current,
     status() {
-      if (!hasGoodSet) return { status: "unchecked", checkedAt: null };
-      return {
-        status: failing ? "stale" : "ok",
-        checkedAt: checkedAt === null ? null : new Date(checkedAt).toISOString(),
-      };
+      if (checkedAt === null) return { status: "unchecked", checkedAt: null };
+      return { status: failing ? "stale" : "ok", checkedAt: new Date(checkedAt).toISOString() };
     },
     start(callback) {
       onChange = callback;

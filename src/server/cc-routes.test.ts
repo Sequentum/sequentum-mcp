@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SequentumApiClient } from "../api/api-client.js";
 import { routeKey, routeKeysFromSwagger, swaggerFromRouteList } from "./cc-routes.js";
-import { CONTROL_CENTER_ACTION_ROUTES, TOOL_ROUTES, TOOL_SCOPES } from "./tool-scopes.js";
+import { CONTROL_CENTER_ACTION_ROUTES, TOOL_ROUTES } from "./tool-scopes.js";
+import { toolDispatch } from "./tools/index.js";
 
 function fixture(name: string): string[] {
   const url = new URL(`../../tests/fixtures/control-center-routes/${name}`, import.meta.url);
@@ -63,12 +65,62 @@ describe("action routes", () => {
   ] as const)("%s is %s %s", (action, method, path) => {
     expect(CONTROL_CENTER_ACTION_ROUTES[action]).toEqual({ method, path });
   });
+});
 
-  it("start_agent_build calls three routes", () => {
-    expect(TOOL_ROUTES.start_agent_build).toHaveLength(3);
+describe("tool routes against the tool handlers", () => {
+  const ID = 987654;
+  const SESSION = "session-id";
+  /** Arguments for every tool at once: each handler reads only its own. */
+  const ARGS = {
+    agentId: ID,
+    runId: ID,
+    fileId: ID,
+    scheduleId: ID,
+    spaceId: ID,
+    versionNumber: ID,
+    agentIds: [ID],
+    sessionId: SESSION,
+    query: "example",
+    name: "example",
+    newName: "example",
+    comments: "example",
+    prompt: "an example prompt",
+    cronExpression: "0 2 * * *",
+    startDate: "2026-01-01",
+    endDate: "2026-01-31",
+  };
+  /** Not gated: a build card without its screenshot still works. */
+  const OPTIONAL = routeKey("GET", "/api/v1/agent-builder/{sessionId}/screenshot");
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it("TOOL_ROUTES covers exactly the tools in TOOL_SCOPES", () => {
-    expect(Object.keys(TOOL_ROUTES).sort()).toEqual(Object.keys(TOOL_SCOPES).sort());
+  it.each(Object.keys(toolDispatch))("%s lists exactly the routes its handler calls", async (tool) => {
+    const called = new Set<string>();
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      const path = new URL(url).pathname
+        .split("/")
+        .map((segment) => (segment === String(ID) || segment === SESSION ? "{id}" : segment))
+        .join("/");
+      called.add(routeKey(init?.method ?? "GET", path));
+      return Promise.resolve(Response.json({ sessionId: SESSION, status: "completed" }));
+    });
+    const apiClient = new SequentumApiClient("https://api.example.test", 1000, 0);
+    apiClient.setAccessToken("token");
+    // The canned answer fits no tool in particular: only the requests matter, not the result.
+    await toolDispatch[tool]!(ARGS, {
+      apiClient,
+      sendProgress: async () => {},
+      signal: new AbortController().signal,
+      tasksDeclared: false,
+    }).catch(() => {});
+    called.delete(OPTIONAL);
+    expect([...called].sort()).toEqual(TOOL_ROUTES[tool]!.map((r) => routeKey(r.method, r.path)).sort());
+  });
+
+  it("covers every action route", () => {
+    const used = new Set(Object.values(TOOL_ROUTES).flat());
+    expect(Object.values(CONTROL_CENTER_ACTION_ROUTES).filter((route) => !used.has(route))).toEqual([]);
   });
 });

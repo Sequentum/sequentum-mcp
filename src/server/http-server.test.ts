@@ -484,21 +484,19 @@ describe("the Control Center routes on the served surface", () => {
     return computeAvailability(routeKeysFromSwagger(swaggerFromRouteList(list)));
   };
   const prod = fixtureAvailability("prod-2026-12-15");
-  /** Every tool route but rename_space's: hides one tool and no skill. */
-  const withoutRenameSpace = computeAvailability(
-    new Set(
-      Object.entries(TOOL_ROUTES)
-        .filter(([tool]) => tool !== "rename_space")
-        .flatMap(([, routes]) => routes.map((r) => routeKey(r.method, r.path)))
-    )
-  );
+  /** Lacks only the given tools' routes. */
+  const without = (...hidden: string[]) => {
+    const missing = new Set(hidden.flatMap((tool) => TOOL_ROUTES[tool]!.map((r) => routeKey(r.method, r.path))));
+    const all = Object.values(TOOL_ROUTES).flatMap((routes) => routes.map((r) => routeKey(r.method, r.path)));
+    return computeAvailability(new Set(all.filter((key) => !missing.has(key))));
+  };
   const scopes: ResourceScopesSource = { getScopes: () => [], refresh: async () => {} };
 
   /** A source whose first refresh lands `initial`, or never lands when `initial` is null. */
   function stubRoutes(initial: Availability | null, refresh?: () => Promise<void>) {
     let current: Availability = ALL_TOOLS_SERVED;
     let status: RoutesStatus = "unchecked";
-    let listener: ((next: Availability, previous: Availability) => void) | null = null;
+    let listener: ((next: Availability) => void) | null = null;
     const source = {
       refresh: vi.fn(
         refresh ??
@@ -510,16 +508,15 @@ describe("the Control Center routes on the served surface", () => {
       ),
       availability: () => current,
       status: () => ({ status, checkedAt: status === "unchecked" ? null : "2026-12-18T10:00:00.000Z" }),
-      start: vi.fn((callback: (next: Availability, previous: Availability) => void) => {
+      start: vi.fn((callback: (next: Availability) => void) => {
         listener = callback;
       }),
       stop: vi.fn(),
     } satisfies ControlCenterRoutesSource;
     const emit = (next: Availability) => {
-      const previous = current;
       current = next;
       status = "ok";
-      listener?.(next, previous);
+      listener?.(next);
     };
     return { source, emit };
   }
@@ -531,6 +528,7 @@ describe("the Control Center routes on the served surface", () => {
     server = undefined;
     createdHandlers.length = 0;
     skillsFailure.key = null;
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -622,11 +620,78 @@ describe("the Control Center routes on the served surface", () => {
     expect((await health(base)).controlCenterRoutes.hiddenSkills).toEqual(["organize-agents", "rename-agents"]);
   });
 
-  it("notifies only tools when the hidden skills stay the same", async () => {
+  it("notifies prompts and resources when only a served skill's text changes", async () => {
+    // organize-agents stays hidden; build-agent-from-prompt gains its create_space steps.
+    const { source, emit } = stubRoutes(without("create_space", "move_agents_to_space"));
+    const base = await start(source);
+    const spies = spyNotify();
+    expect((await health(base)).controlCenterRoutes.hiddenSkills).toEqual(["organize-agents"]);
+    emit(without("move_agents_to_space"));
+    await vi.waitFor(() => expect(spies.toolsChanged).toHaveBeenCalledTimes(1));
+    expect((await health(base)).controlCenterRoutes.hiddenSkills).toEqual(["organize-agents"]);
+    expect(spies.promptsChanged).toHaveBeenCalledTimes(1);
+    expect(spies.resourcesChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes what /mcp lists when the routes change", async () => {
+    vi.stubEnv("REQUIRE_AUTH", "false");
+    const { source, emit } = stubRoutes(prod);
+    const base = await start(source);
+    const spies = spyNotify();
+    const toolNames = async () => {
+      const res = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "Mcp-Method": "tools/list",
+          "Mcp-Protocol-Version": "2026-07-28",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: {
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientInfo": { name: "test", version: "1.0.0" },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        }),
+      });
+      const body = JSON.parse((await res.text()).replace(/^event: message\ndata: /, "")) as {
+        result: { tools: { name: string }[] };
+      };
+      return body.result.tools.map((tool) => tool.name);
+    };
+    expect(await toolNames()).not.toContain("create_space");
+    emit(ALL_TOOLS_SERVED);
+    await vi.waitFor(() => expect(spies.toolsChanged).toHaveBeenCalledTimes(1));
+    expect(await toolNames()).toContain("create_space");
+  });
+
+  it("ignores a change that a newer one overtook while its skills loaded", async () => {
     const { source, emit } = stubRoutes(ALL_TOOLS_SERVED);
     const base = await start(source);
     const spies = spyNotify();
-    emit(withoutRenameSpace);
+    // Load both states' skills once, so the two changes below settle in order.
+    emit(prod);
+    await vi.waitFor(() => expect(spies.toolsChanged).toHaveBeenCalledTimes(1));
+    emit(ALL_TOOLS_SERVED);
+    await vi.waitFor(() => expect(spies.toolsChanged).toHaveBeenCalledTimes(2));
+    emit(prod);
+    emit(ALL_TOOLS_SERVED);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(spies.toolsChanged).toHaveBeenCalledTimes(3);
+    expect((await health(base)).controlCenterRoutes.hiddenTools).toEqual({});
+  });
+
+  it("notifies only tools when no skill changes", async () => {
+    const { source, emit } = stubRoutes(ALL_TOOLS_SERVED);
+    const base = await start(source);
+    const spies = spyNotify();
+    emit(without("rename_space")); // no skill names rename_space
     await vi.waitFor(() => expect(spies.toolsChanged).toHaveBeenCalledTimes(1));
     expect(spies.promptsChanged).not.toHaveBeenCalled();
     expect(spies.resourcesChanged).not.toHaveBeenCalled();
@@ -650,6 +715,15 @@ describe("the Control Center routes on the served surface", () => {
       hiddenTools: {},
       hiddenSkills: [],
     });
+
+    // The failed load is not cached: the next change to the same set builds it.
+    skillsFailure.key = null;
+    emit(ALL_TOOLS_SERVED);
+    emit(prod);
+    await vi.waitFor(async () =>
+      expect((await health(base)).controlCenterRoutes.hiddenSkills).toEqual(["organize-agents", "rename-agents"])
+    );
+    expect((await health(base)).controlCenterRoutes.status).toBe("ok");
   });
 
   it("stops the route source when the server closes", async () => {

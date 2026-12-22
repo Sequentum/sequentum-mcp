@@ -29,7 +29,8 @@
  *                  (tools/list, prompts/list, resources/list,
  *                  resources/templates/list) and server/discover.
  *   CC_ROUTES_REFRESH_MS - How often (ms) the Control Center's swagger is re-read to decide which
- *                  tools are served (default 300000, minimum 60000).
+ *                  tools are served (default 300000, minimum 60000,
+ *                  maximum 2147483647).
  *   MCP_RATE_LIMIT_WINDOW_MS - Rate-limit window (ms) for the /mcp endpoint.
  *   MCP_RATE_LIMIT_MAX - Max requests per window per IP for the /mcp endpoint.
  *   TRUST_PROXY - Express 'trust proxy' setting (default 1): 'true'/'false', a hop count, or a

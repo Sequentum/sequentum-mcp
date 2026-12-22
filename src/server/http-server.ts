@@ -125,8 +125,8 @@ function installSignalHandlersOnce(): void {
   process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 }
 
-function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  return a.size === b.size && [...a].every((item) => b.has(item));
+function sameBodies(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
+  return a.size === b.size && [...a].every(([name, body]) => b.get(name) === body);
 }
 
 /**
@@ -728,8 +728,8 @@ export async function startHttpServer(
     // feature switch, not a secret, and it is the one-request way to check a deployment.
     // `controlCenterRoutes` says what this instance hides and why; routes come from the
     // Control Center's public swagger, so nothing here is secret either. hiddenTools and
-    // hiddenSkills describe what is served; when that has not yet been, or could not be, rebuilt for the latest read (its skills could
-    // not be built), the status says "stale".
+    // hiddenSkills describe what is served; when that has not yet been, or could not be, rebuilt
+    // for the latest read, the status says "stale".
     const checked = routes.status();
     const surfaceBehind = surface.availability.key !== routes.availability().key;
     res.json({
@@ -879,8 +879,8 @@ export async function startHttpServer(
   });
 
   // A later refresh that changes the hidden tools swaps the surface for the next request and tells
-  // the open subscriptions: tools always, prompts and resources (the skill:// files) only when the
-  // hidden skills changed. The first fetch above sent nothing: no one was subscribed yet.
+  // the open subscriptions: tools always, prompts and resources (the skill:// files) only when a
+  // skill was hidden, shown or reworded for the new tools. The first fetch above sent nothing: no one was subscribed yet.
   routes.start((next) => {
     skillsFor(next).then(
       (skills) => {
@@ -890,7 +890,7 @@ export async function startHttpServer(
         surface = { availability: next, skills };
         console.error(`[cc-routes] hidden skills: ${[...skills.hidden].sort().join(", ") || "none"}`);
         mcpHandler.notify.toolsChanged();
-        if (!sameSet(previous.skills.hidden, skills.hidden)) {
+        if (!sameBodies(previous.skills.bodies, skills.bodies)) {
           mcpHandler.notify.promptsChanged();
           mcpHandler.notify.resourcesChanged();
         }
