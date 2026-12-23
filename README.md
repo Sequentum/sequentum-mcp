@@ -46,62 +46,60 @@ Once authenticated, all tools become available in your client. For client-specif
 
 Select your client below for specific setup instructions. All clients use the remote OAuth server at `https://mcp.sequentum.com/mcp` unless noted otherwise.
 
-### Cursor
+Full steps for every client are at [docs.sequentum.com/mcp/connect](https://docs.sequentum.com/mcp/connect#client-setup).
 
-Go to `Cursor` > `Settings` > `Cursor Settings` > `MCP` and follow the prompts to add the Sequentum MCP server. Cursor 1.0+ includes native OAuth and Streamable HTTP support.
+<a id="cursor"></a>
 
-You can also add the server manually by editing your `mcp.json` file using the [configuration above](#getting-started).
+### Grok Build (formerly Cursor)
+
+Add the [configuration above](#getting-started) to `~/.cursor/mcp.json` for every project, or `.cursor/mcp.json` for one. When it asks you to sign in, continue in your browser and approve the access.
 
 ### Claude.ai and Claude Desktop
 
 Sequentum MCP is listed in Claude's connector directory, so there is no URL to enter by hand and no custom connector to create.
 
-1. Open **Settings** and go to **Connectors**.
-2. Browse the **Directory**, select **Connectors**, and find **Sequentum MCP**.
+1. Open [Connectors](https://claude.ai/customize/connectors) and click **+**.
+2. Find **Sequentum MCP** in the directory and select it.
 3. Click **Connect** and sign in with your Sequentum account.
 
-Team and Enterprise workspaces: connector availability is governed at org level, so an admin may need to enable Sequentum MCP before members can connect from their own accounts.
+On Team and Enterprise plans, an owner first adds it for the organization under **Organization settings** > **Connectors** > **Browse connectors**. Each member then connects their own account.
 
 **Enabling per conversation:** once connected, enable Sequentum in an individual conversation via the **+** button near the message composer, then select **Connectors**.
 
 ### ChatGPT
 
-> **Note:** While the Sequentum app is pending directory approval, you can connect via Developer Mode. Apps & Connectors → Developer Mode is currently available on **Plus, Pro, Business, Enterprise, and Education** plans (Education is web-only). On Business / Enterprise / Education accounts, only **workspace owners and admins** can access Advanced settings — regular members will not see the option. See [OpenAI's Developer Mode documentation](https://platform.openai.com/docs/developer-mode) for current eligibility.
+> **Note:** Sequentum is pending approval in OpenAI's directory. Until it's listed, add it as a custom MCP server, which OpenAI offers to Business, Enterprise and Edu workspaces on ChatGPT web. Your workspace may limit who can add one. See [OpenAI's guide](https://help.openai.com/en/articles/12584461).
 
-1. In ChatGPT, go to **Settings** > **Apps & Connectors** > **Advanced settings** and enable **Developer mode**.
-2. Navigate to **Settings** > **Apps & Connectors** and click **Create app** (it appears once Developer mode is enabled).
-3. Enter the connector name `Sequentum` and URL: `https://mcp.sequentum.com/mcp`
-4. Click **Create**. You'll be prompted to sign in with your Sequentum account via OAuth.
+1. Open [Plugins](https://chatgpt.com/plugins), click the plus button and select **Add custom MCP server**.
+2. Enter the name `Sequentum` and the server URL `https://mcp.sequentum.com/mcp`, and set authentication to **OAuth**.
+3. Read the risk warning, select **I understand and want to continue**, then select **Create as a plugin**.
+4. Sign in with your Sequentum account when prompted.
 
-Once connected, enable Sequentum in a conversation via the **+** button near the message composer, then select your connector from the list.
+To use it, start a new chat, type `@` and select Sequentum.
 
 ### Claude Code
 
-Connect Sequentum MCP once from the connector directory (see [Claude.ai and Claude Desktop](#claudeai-and-claude-desktop) above) and it is available in Claude Code on the same account.
-
-To add it directly instead — useful per-project or in scripts:
+If you sign in to Claude Code with a claude.ai account, connect Sequentum MCP once from the connector directory (see [Claude.ai and Claude Desktop](#claudeai-and-claude-desktop) above) and it is available in Claude Code too. Connectors don't load when Claude Code uses an API key or a provider such as Amazon Bedrock or Google Cloud (Vertex AI). In that case, add the server directly:
 
 ```bash
 claude mcp add --transport http sequentum https://mcp.sequentum.com/mcp
 ```
 
-Then launch Claude Code with `claude` and type `/mcp` to trigger the OAuth browser flow.
+This adds it for you alone, in the current project. Add `--scope project` before `sequentum` to share it with your team through `.mcp.json`, or `--scope user` to use it in all your projects.
+
+To sign in, start Claude Code, type `/mcp`, select **sequentum** and complete the sign-in in your browser.
 
 ### VS Code / GitHub Copilot
 
-Open the Command Palette with `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS) and select `MCP: Add Server`. Enter the Sequentum MCP server URL:
+1. Open the Command Palette with `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS) and run **MCP: Add Server**.
+2. Select **HTTP (HTTP or Server-Sent Events)**, then enter the URL `https://mcp.sequentum.com/mcp` and the name `Sequentum`.
+3. When VS Code says the server wants to authenticate, click **Allow**, let it open the website and sign in to Sequentum.
 
-```
-https://mcp.sequentum.com/mcp
-```
+<a id="windsurf"></a>
 
-### Windsurf
+### Devin Desktop (formerly Windsurf)
 
-Configure via the `Configure MCP` option in Cascade (`Cmd+L` or `Ctrl+L`). Add the Sequentum MCP server URL:
-
-```
-https://mcp.sequentum.com/mcp
-```
+Add the [configuration above](#getting-started) to `~/.config/devin/mcp_config.json`. The browser opens for you to sign in when the server is first used.
 
 ### Other Clients
 
