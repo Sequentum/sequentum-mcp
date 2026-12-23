@@ -68,7 +68,7 @@ On Team and Enterprise plans, an owner first adds it for the organization under 
 
 ### ChatGPT
 
-> **Note:** Sequentum is pending approval in OpenAI's directory. Until it's listed, add it as a custom MCP server, which OpenAI offers to Business, Enterprise and Edu workspaces on ChatGPT web. Your workspace may limit who can add one. See [OpenAI's guide](https://help.openai.com/en/articles/12584461).
+> **Note:** Sequentum is pending approval in OpenAI's directory. Until it's listed, add it as a custom MCP server, which OpenAI offers to Business, Enterprise and Edu workspaces on ChatGPT web. On Business, only admins and owners can add one; other workspaces may also limit who can. See [OpenAI's guide](https://help.openai.com/en/articles/12584461).
 
 1. Open [Plugins](https://chatgpt.com/plugins), click the plus button and select **Add custom MCP server**.
 2. Enter the name `Sequentum` and the server URL `https://mcp.sequentum.com/mcp`, and set authentication to **OAuth**.
@@ -94,14 +94,15 @@ To sign in, start Claude Code, type `/mcp`, select **sequentum** and complete th
 
 1. Open the Command Palette with `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS) and run **MCP: Add Server**.
 2. Select **HTTP (HTTP or Server-Sent Events)**, then enter the URL `https://mcp.sequentum.com/mcp` and the name `Sequentum`.
-3. To sign in, run **MCP: List Servers**, select **Sequentum**, then click **Start Server** or **Authenticate**, whichever it shows.
-4. When VS Code says the server wants to authenticate, click **Allow**, let it open the website and sign in to Sequentum.
+3. Select **Global**, then **Copilot Global**, to use it in all your workspaces. If VS Code asks whether you trust the server, accept.
+4. To sign in, run **MCP: List Servers**, select **Sequentum**, then click **Start Server** or **Authenticate**, whichever it shows.
+5. When VS Code says the server wants to authenticate, click **Allow**, let it open the website and sign in to Sequentum.
 
 <a id="windsurf"></a>
 
 ### Devin Desktop (formerly Windsurf)
 
-Add the [configuration above](#getting-started) to `~/.config/devin/mcp_config.json`. The browser opens for you to sign in when the server is first used.
+Add the [configuration above](#getting-started) to `~/.config/devin/mcp_config.json` (on Windows, `%APPDATA%\devin\mcp_config.json`). The browser opens for you to sign in when the server is first used.
 
 ### Other Clients
 
