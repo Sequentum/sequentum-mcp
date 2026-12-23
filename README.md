@@ -74,6 +74,7 @@ On Team and Enterprise plans, an owner first adds it for the organization under 
 2. Enter the name `Sequentum` and the server URL `https://mcp.sequentum.com/mcp`, and set authentication to **OAuth**.
 3. Read the risk warning, select **I understand and want to continue**, then select **Create as a plugin**.
 4. Sign in with your Sequentum account when prompted.
+5. Install the plugin.
 
 To use it, start a new chat, type `@` and select Sequentum.
 
@@ -93,7 +94,8 @@ To sign in, start Claude Code, type `/mcp`, select **sequentum** and complete th
 
 1. Open the Command Palette with `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS) and run **MCP: Add Server**.
 2. Select **HTTP (HTTP or Server-Sent Events)**, then enter the URL `https://mcp.sequentum.com/mcp` and the name `Sequentum`.
-3. When VS Code says the server wants to authenticate, click **Allow**, let it open the website and sign in to Sequentum.
+3. To sign in, run **MCP: List Servers**, select **Sequentum**, then click **Start Server** or **Authenticate**, whichever it shows.
+4. When VS Code says the server wants to authenticate, click **Allow**, let it open the website and sign in to Sequentum.
 
 <a id="windsurf"></a>
 
