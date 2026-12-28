@@ -166,7 +166,7 @@ const requestContextStore = new AsyncLocalStorage<{ trace: TraceContext; extensi
  * reports negotiated protocol era, and its own tool-call/error/latency
  * metrics lag up to 24h and drop low-volume windows. This line is the only
  * way to answer "have clients started using 2026-07-28, and did anything
- * break for legacy ones?" Volume is bounded by the existing per-IP rate limit.
+ * break for legacy ones?" Volume is bounded by the /mcp rate limit.
  *
  * The factory sees headers only, not the parsed JSON-RPC body, so client
  * identity comes from user-agent rather than the envelope's clientInfo.

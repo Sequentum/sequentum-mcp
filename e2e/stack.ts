@@ -32,7 +32,7 @@ export function instanceEnv(fakeCcUrl: string, audience: string): Record<string,
   return {
     SEQUENTUM_API_URL: fakeCcUrl,
     MCP_CANONICAL_ORIGIN: audience,
-    // Every request comes from 127.0.0.1, so the per-IP limit would trip mid-suite.
+    // Every test token carries the same user and client, so the default limit would trip mid-suite.
     MCP_RATE_LIMIT_MAX: "100000",
     ...(process.env.E2E_DEBUG === "1" ? { DEBUG: "1" } : {}),
   };

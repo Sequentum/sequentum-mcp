@@ -117,6 +117,12 @@
 
 ### Changed
 
+- **The `/mcp` rate limit counts each user and client, not each IP address.** The token is now
+  checked first, so requests with a missing or rejected token no longer use up the budget of
+  other users behind the same address: they always get a `401`, never a `429`. Server keys count
+  by client, and requests whose token could not be checked still count by IP address. One user
+  or server key calling from several addresses now shares one budget. The auth log lines are
+  capped per address, with one `auth=suppressed` line when the cap is reached.
 - **`list_agents` takes `spaceId: 0` for the caller's Personal agents.** The Control Center has
   read 0 as Personal since 1.49, but the tool refused it, and the `rename_agent` description sent
   clients to `list_agents` without a `spaceId`, which lists every agent the caller can see, in a

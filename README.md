@@ -349,7 +349,7 @@ exempt, as they are on the Control Center itself.
 | Asked to re-authorize, or `Insufficient Scope: This action requires the "…" scope` | The connection was not granted a permission the tool needs. The server answers such a call with an HTTP 403 `insufficient_scope` challenge naming the scopes required, and clients that support step-up authorization ask you to approve them. Otherwise, or if you see the `Insufficient Scope` message, disconnect and reconnect the Sequentum MCP server and approve the requested permissions. If it recurs right after reconnecting, the client may have cached a stale scope list — check the connector's OAuth settings. |
 | `API Error 404: Not Found` | The agent, run, or file doesn't exist, or you don't have access to it. |
 | `Rate Limited: The Sequentum API rate limit has been reached.` | The Sequentum API limit was hit: 100 requests per 60 seconds per access token. Wait the seconds the message gives, or a minute if it gives none, and try again. From `start_agent_build` with no time given, your organization has instead reached its limit on concurrent Agent Builder and Agent Editor sessions; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
-| `Too many requests. Please slow down.` (`-32010`) | The MCP server limit was hit: 100 requests per 60 seconds per client IP address. Wait for `Retry-After` and try again; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
+| `Too many requests. Please slow down.` (`-32010`) | The MCP server limit was hit: 100 requests per 60 seconds for each user and client. Wait for `Retry-After` and try again; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
 
 For more troubleshooting help, see the [Troubleshooting Guide](./docs/troubleshooting.md).
 
@@ -377,15 +377,36 @@ down. `MAX_SESSIONS` is no longer read.
 | `HOST` | `0.0.0.0` | HTTP server bind address. |
 | `LIST_CACHE_TTL_MS` | `3600000` (1 hour) | Freshness hint (`ttlMs`) attached to cacheable list-shaped results (`tools/list`, `prompts/list`, `resources/list`, `resources/templates/list`, `server/discover`). Must be a non-negative integer string; a malformed value fails fast at startup instead of being silently truncated. |
 | `MCP_RATE_LIMIT_WINDOW_MS` | `60000` (1 minute) | Rate-limit window applied to the `/mcp` endpoint. |
-| `MCP_RATE_LIMIT_MAX` | `100` | Maximum `/mcp` requests per window, per process, per IP. See "Rate limiting across replicas" below before scaling horizontally. |
+| `MCP_RATE_LIMIT_MAX` | `100` | Maximum `/mcp` requests per window, per process, for each user and client. See "What the limit counts" and "Rate limiting across replicas" below before scaling horizontally. |
 | `TRUST_PROXY` | `1` | Passed to Express's `trust proxy` setting. Accepts `true`, `false`, a hop count (e.g. `1`), or a comma-separated CIDR/IP allowlist. The default trusts exactly one reverse proxy; see "TRUST_PROXY and rate-limit evasion" below before changing it, and never set it to `true` in production. |
 | `MCP_TASKS_ENABLED` | `false` | Set to `true` (the exact string) to let `start_agent_build` return the build as an MCP Task to 2026-07-28 clients that declare `io.modelcontextprotocol/tasks`, and to answer `tasks/get` and `tasks/cancel`. Enable it only against a Control Center that serves `/api/v1/agent-builder/tasks`. While it is on, a legacy `initialize` also lists the extension, but a legacy `tools/call` never creates a task. |
 | `REQUIRE_AUTH` | `true` | Set to `false` to bypass the OAuth Bearer-token requirement on `/mcp`. For local testing only: the connection succeeds, but tools still fail without a valid backend token. |
 
+### What the limit counts
+
+The server checks the token first, then counts the request:
+
+- **A user's token** counts by user and client together, wherever the requests come from.
+  Users behind one address, such as those of a hosted AI platform, do not share a budget.
+- **A server key** (`client_credentials`) counts by client.
+- **A request whose token could not be checked** counts by IP address. This happens while the
+  signing keys cannot be fetched, and with `REQUIRE_AUTH=false`. So does a verified token that
+  does not identify its user, and one issued for another resource while `MCP_CANONICAL_ORIGIN`
+  is not set.
+- **A missing or rejected token** is not counted. It always gets the `401` challenge, because
+  clients sign in or refresh a token only after a `401`.
+
+The log lines the token check writes are capped with the same window and maximum, per IP
+address. The line after the last one is `[MCP] auth=suppressed reason=log-cap first=<outcome>`,
+where `<outcome>` is the first line left out, such as `rejected:expired` or
+`unverifiable:jwks-unreachable`. Logging resumes in the next window.
+
+This limit does not absorb a flood of unauthenticated requests: put that protection, such as a
+web application firewall, in front of the server.
+
 ### Rate limiting across replicas
 
-The rate limiter is per-process and keyed on `req.ip`; it holds no state shared across
-replicas. With the stateless transport there is no session affinity, so a given
+The rate limiter is per-process; it holds no state shared across replicas. With the stateless transport there is no session affinity, so a given
 client's requests are not pinned to one replica — in a horizontally scaled deployment
 of N replicas behind a load balancer, the effective cluster-wide ceiling becomes `N ×
 MCP_RATE_LIMIT_MAX` per window, not `MCP_RATE_LIMIT_MAX`. To hold a specific global
@@ -393,11 +414,12 @@ rate, divide `MCP_RATE_LIMIT_MAX` by your replica count.
 
 ### TRUST_PROXY and rate-limit evasion
 
-The rate limiter keys on `req.ip`, which Express derives from `X-Forwarded-For`
-according to `TRUST_PROXY`. Reverse proxies, including load balancers and tunnels such
-as cloudflared and ngrok, **append** the address they saw to that header rather than
-overwrite it, so its leftmost entries are whatever the client sent and only the
-entries added by your own proxies are trustworthy.
+Requests that count by IP address (see "What the limit counts") and the cap on auth log
+lines use `req.ip`, which Express derives from `X-Forwarded-For` according to
+`TRUST_PROXY`. Reverse proxies, including load balancers and tunnels such as cloudflared
+and ngrok, **append** the address they saw to that header rather than overwrite it, so its
+leftmost entries are whatever the client sent and only the entries added by your own
+proxies are trustworthy.
 
 The default, `TRUST_PROXY=1`, trusts exactly one reverse proxy: Express takes `req.ip`
 from the rightmost entry, the one that proxy wrote. If more proxies sit in front of
@@ -408,11 +430,12 @@ matters.
 
 `TRUST_PROXY=true` trusts every hop, so Express resolves `req.ip` from the
 client-supplied leftmost entry, and a client that simply rotates that header value can
-evade rate limiting entirely. It remains accepted, but only as an explicit opt-in.
+evade both. Requests counted by user or client are not affected. It remains accepted, but
+only as an explicit opt-in, and the server logs a warning at startup.
 
 **Severity:** this is an abuse/DoS-protection bypass, not an authentication or data
 exposure issue — no account data is exposed, and no tool call succeeds that would
-otherwise be rejected. It only lets a client avoid being rate-limited.
+otherwise be rejected. It only lets a client avoid the per-address limit and the log cap.
 
 ## CORS Origin Allowlist
 
