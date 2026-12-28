@@ -32,10 +32,12 @@ export const READ_TOOLS = [
   "get_credits_balance", "get_spending_summary", "get_credit_history", "get_agents_usage",
   "get_agent_cost_breakdown", "get_agent_runs_cost", "get_runs_summary", "get_records_summary",
   "get_run_diagnostics", "get_latest_failure", "get_agent_build_status",
+  "search_marketplace", "list_marketplace_providers", "get_marketplace_provider", "get_marketplace_call",
 ];
 export const WRITE_TOOLS = [
   "create_agent_schedule", "update_agent_schedule", "run_space_agents", "start_agent",
   "start_agent_build", "stop_agent_build", "create_space", "rename_space", "move_agents_to_space", "rename_agent",
+  "run_marketplace_capability",
 ];
 
 function textOf(result) {
@@ -228,6 +230,9 @@ async function main() {
   await call("get_runs_summary", { includeDetails: true });
   await call("get_records_summary", {});
   skip("get_agent_build_status", "needs a build session; creating one is a write");
+  for (const t of ["search_marketplace", "list_marketplace_providers", "get_marketplace_provider", "get_marketplace_call"]) {
+    skip(t, "the Marketplace is off in QA");
+  }
   for (const t of WRITE_TOOLS) skip(t, "not exercised (write)");
   for (const t of uncalledReadTools(rows)) skip(t, "not called by this script: add a call in main()");
 

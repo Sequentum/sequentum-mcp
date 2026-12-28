@@ -82,7 +82,7 @@ describe("tool lists", () => {
   it("cover every schema'd tool exactly once", () => {
     const all = [...READ_TOOLS, ...WRITE_TOOLS].sort();
     expect(all).toEqual(Object.keys(outputSchemas).sort());
-    expect(READ_TOOLS).toHaveLength(30);
-    expect(WRITE_TOOLS).toHaveLength(10);
+    expect(READ_TOOLS).toHaveLength(34);
+    expect(WRITE_TOOLS).toHaveLength(11);
   });
 });

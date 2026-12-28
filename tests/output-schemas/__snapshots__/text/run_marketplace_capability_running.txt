@@ -1,0 +1,23 @@
+{
+  "done": false,
+  "idempotencyKey": "key-0001",
+  "message": "The run has not finished yet. Read it with get_marketplace_call: callId \"0123456789abcdef0123456789abcdef\".",
+  "call": {
+    "id": "0123456789abcdef0123456789abcdef",
+    "provider": "example-auctions",
+    "capability": "cars/auction",
+    "options": {
+      "lot": "A-1"
+    },
+    "priceCents": 1,
+    "status": "Running",
+    "data": null,
+    "rowsReturned": null,
+    "error": null,
+    "created": "2026-09-30T14:03:11.123456Z",
+    "completed": null,
+    "chargedCents": 0,
+    "release": "example-auctions/cars/auction@r1",
+    "releaseWithdrawn": false
+  }
+}

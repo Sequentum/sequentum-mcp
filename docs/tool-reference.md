@@ -1,6 +1,6 @@
 # Tool Reference
 
-The Sequentum MCP Server provides 47 tools across 9 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
+The Sequentum MCP Server provides 52 tools across 10 categories for managing web scraping agents, runs, schedules, and more. These tools become available once you connect to the server at `https://mcp.sequentum.com/mcp` -- see the [OAuth setup](../README.md#getting-started).
 
 > **Pagination:** Tools that return lists (`list_agents`, `get_agent_runs`, `get_credit_history`, `get_agents_usage`, `get_agent_runs_cost`) support pagination via `pageIndex` (1-based) and `recordsPerPage`. When the result is paginated, the response includes the total count so you know if more pages are available.
 
@@ -64,6 +64,12 @@ The Sequentum MCP Server provides 47 tools across 9 categories for managing web 
 | [`start_agent_build`](#start_agent_build) | Start an AI-powered agent build session from a prompt |
 | [`get_agent_build_status`](#get_agent_build_status) | Poll the status of an agent build session |
 | [`stop_agent_build`](#stop_agent_build) | Stop an agent build session (draft is NOT removed) |
+| **Marketplace** | |
+| [`search_marketplace`](#search_marketplace) | Find ready-made data products by the data needed |
+| [`list_marketplace_providers`](#list_marketplace_providers) | List every Marketplace provider with its capabilities and prices |
+| [`get_marketplace_provider`](#get_marketplace_provider) | Get a provider's inputs, outputs and prices |
+| [`run_marketplace_capability`](#run_marketplace_capability) | Run a capability and get its rows (can be charged) |
+| [`get_marketplace_call`](#get_marketplace_call) | Get a Marketplace call's status and rows |
 
 ---
 
@@ -1659,3 +1665,138 @@ Any agent already saved to your workspace before the abort remains there — use
 | `completed` | Agent was saved successfully. `agentId` and `agentName` are populated. |
 | `error` | Build failed. The `error` field contains the reason. |
 | `cancelled` | `stop_agent_build` was called while processing. |
+
+---
+
+## Marketplace
+
+Ready-made data products that Sequentum builds and maintains. A **provider** (usually one per website) has one or more **capabilities**, and a capability runs with inputs only: there is no agent to build or manage. The tools are served only where the Control Center has the Marketplace switched on.
+
+The usual order is `search_marketplace`, `get_marketplace_provider` for the inputs and the price, `run_marketplace_capability`, and `get_marketplace_call` when the run outlasts the tool call or has more rows.
+
+**What is charged:** only a call that succeeds with at least one row, at the capability's `priceCents`. Searching, reading, and calls that fail, time out or return no rows are free. `chargedCents` on the call says what was paid.
+
+**Version:** every call runs the capability's current published release, which the call names in `release` (for example `example-auctions/cars/auction@r1`). A release cannot be chosen.
+
+### search_marketplace
+
+Find Marketplace capabilities by the data needed, best match first. Free.
+
+#### Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `query` | string | Yes | The data needed, in plain words. |
+| `limit` | number | No | Maximum number of results, 1 to 100. Default: 20. |
+
+#### Returns
+
+An array of matches, each with `provider` and `capability` (the keys the other tools take), `providerName`, `capabilityName`, `category`, `priceCents`, `score` and `release`.
+
+---
+
+### list_marketplace_providers
+
+List every Marketplace provider. Takes no parameters.
+
+#### Returns
+
+An array of providers, each with `slug` (the provider key), `name`, `domain`, `category`, `description`, `priceMinCents`, `priceMaxCents` and `capabilities` (`key`, `name`, `priceCents`, `release`). The inputs and outputs are in `get_marketplace_provider`.
+
+---
+
+### get_marketplace_provider
+
+Get one provider with everything needed to run its capabilities.
+
+#### Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `provider` | string | Yes | The provider key, from `search_marketplace` (`provider`) or `list_marketplace_providers` (`slug`). |
+
+#### Returns
+
+The provider, with each capability's `inputs` (`name`, `type`, `required`, `description`, `example`, `default`), `output` (its tables and columns), `priceCents`, `release` and `sampleResponse` (up to 3 rows per table). An input's `example` is never used as its value; its `default` is, when the input is left out.
+
+---
+
+### run_marketplace_capability
+
+Run a capability and get its rows. **This can charge your organization** (see "What is charged" above).
+
+The call returns within about 45 seconds. A longer run continues, and the result has `done: false`:
+
+- **With no `call`:** call this tool again with the returned `idempotencyKey` and the same `provider`, `capability` and `inputs`. It returns the same call, and never starts or charges a second run.
+- **With a `call` whose status is `Running`:** read it with `get_marketplace_call` and `call.id`.
+
+When a server error or a lost connection leaves it unknown whether the run started, the error text gives the `idempotencyKey` to retry with.
+
+#### Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `provider` | string | Yes | The provider key. |
+| `capability` | string | Yes | The capability key. |
+| `inputs` | object | No | The capability's inputs by name. Unknown names are refused. |
+| `timeout` | number | No | Seconds after which the run itself is stopped, 5 to 300. Default: 60. A stopped run is `TimedOut` and free, and `call.data` holds the rows collected until then, if any. This is not how long the tool call waits. |
+| `idempotencyKey` | string | No | Identifies one run, up to 255 printable ASCII characters. For a new run, choose a new unique value, such as a UUID: with it the run can be found even if the tool call is cut off before it answers. Without one, a key is made and returned in the result. Send a key again to get that run. A key already used for a different request is refused. |
+
+#### Returns
+
+```json
+{
+  "done": true,
+  "idempotencyKey": "5f0c8c1e-6f0b-4a55-9b7e-0d3f6f1f2a10",
+  "call": {
+    "id": "0123456789abcdef0123456789abcdef",
+    "provider": "example-auctions",
+    "capability": "cars/auction",
+    "options": { "lot": "A-1" },
+    "priceCents": 1,
+    "status": "Succeeded",
+    "data": [{ "lot": "A-1", "bid": 1200 }],
+    "rowsReturned": 1,
+    "error": null,
+    "created": "2026-09-30T14:03:11Z",
+    "completed": "2026-09-30T14:03:19Z",
+    "chargedCents": 1,
+    "release": "example-auctions/cars/auction@r1"
+  }
+}
+```
+
+- `call.status` is `Running`, `Succeeded`, `Failed` or `TimedOut`. A failed or timed-out run is a normal result with `done: true` and the reason in `call.error`.
+- `call.data` holds the first 100 rows of each table. When more remain, `call.nextRowOffset` is present and `message` says how to read them.
+- An invalid input, an unknown capability, no credits left and a capability with no published release are errors with the Control Center's message. Nothing runs and nothing is charged.
+
+#### Example
+
+```json
+{
+  "name": "run_marketplace_capability",
+  "arguments": {
+    "provider": "example-auctions",
+    "capability": "cars/auction",
+    "inputs": { "lot": "A-1" }
+  }
+}
+```
+
+---
+
+### get_marketplace_call
+
+Get a Marketplace call made by your organization, with one page of its rows. Free.
+
+#### Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `callId` | string | Yes | The call id, from `run_marketplace_capability` (`call.id`). |
+| `rowOffset` | number | No | Rows to skip in each table. Default: 0. |
+| `maxRows` | number | No | Maximum rows per table, 1 to 1000. Default: 100. |
+
+#### Returns
+
+The call, with the fields shown under `run_marketplace_capability`. `rowsReturned` counts the rows with data in the whole result (the largest table's, when there are several), without rows of error text. To read every row, page until `nextRowOffset` is absent: it is the `rowOffset` of the next page.

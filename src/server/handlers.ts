@@ -123,6 +123,7 @@ function redactDebugArgs(args: unknown): unknown {
   const safeArgs: Record<string, unknown> = { ...(args as Record<string, unknown>) };
   const sensitiveFields = [
     "inputParameters",
+    "inputs",
     "prompt",
     "comments",
     "apiKey",
@@ -323,7 +324,8 @@ export function createMcpServer(
           });
         } catch (error) {
           const result = formatToolError(error);
-          // tools/builds.ts tags errors raised after a build started with its sessionId and next step.
+          // tools/builds.ts tags errors raised after a build started with its sessionId and next step, and
+          // tools/marketplace.ts tags those after which a run may have started with its idempotency key.
           const buildNote = error instanceof Error ? (error as { buildNote?: unknown }).buildNote : undefined;
           if (typeof buildNote === "string") result.content[0].text += `\n${buildNote}`;
           return result;

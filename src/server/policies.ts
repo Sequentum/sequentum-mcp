@@ -45,6 +45,10 @@ export const SUFFICIENCY_POLICY =
   "When the request is genuinely underspecified, you MUST ask one consolidated clarifying question covering all gaps before any tool call — ask everything you need in one round-trip, not sequentially. " +
   "When you would need to extrapolate by analogy, you MUST state your inference in one short line and ask the user to confirm before any tool call.";
 
+/** A Marketplace run has no target URL: what the sufficiency policy asks for in its place. */
+const MARKETPLACE_SUFFICIENCY =
+  "For run_marketplace_capability the required details are instead the provider, the capability and each of its required inputs.";
+
 /**
  * One-paragraph statement of what this server covers, for clients that defer MCP tools and
  * discover them through tool search: the `instructions` field is what tells the model when
@@ -55,7 +59,7 @@ export const SUFFICIENCY_POLICY =
  * The space clause names only the space actions whose tools are served: a Control Center
  * without their routes hides those tools, and the summary must not promise them.
  * With all three served it reads "including creating and renaming them and moving agents into
- * them"; with none, the clause is dropped.
+ * them"; with none, the clause is dropped. The Marketplace is named only when it can be run.
  */
 export function serverCapabilitySummary(isToolServed: (name: string) => boolean): string {
   const verbs = [
@@ -67,10 +71,14 @@ export function serverCapabilitySummary(isToolServed: (name: string) => boolean)
     ...(isToolServed("move_agents_to_space") ? ["moving agents into them"] : []),
   ];
   const spaceClause = parts.length > 0 ? `, including ${parts.join(" and ")}` : "";
+  const builder = "builds new agents from a natural-language prompt with Agent Builder";
+  const last = isToolServed("run_marketplace_capability")
+    ? `${builder}, and finds and runs ready-made data products from the Sequentum Marketplace`
+    : `and ${builder}`;
   return (
     "Sequentum MCP server: manages Sequentum web-data extraction agents and their runs, run output files and run diagnostics, " +
     `agent schedules, spaces (folders of agents)${spaceClause}, credits (balance, history and spending reports), ` +
-    "and builds new agents from a natural-language prompt with Agent Builder."
+    `${last}.`
   );
 }
 
@@ -80,10 +88,13 @@ export const SERVER_CAPABILITY_SUMMARY = serverCapabilitySummary(() => true);
 /**
  * The full `instructions` string delivered in `server/discover` (2026-07-28) and in the
  * legacy `initialize` result: the capability summary first, so tool search finds the server,
- * then the sufficiency policy as its own block. Wired in handlers.ts.
+ * then the sufficiency policy as its own block, then what replaces its target URL for a
+ * Marketplace run, when that tool is served. Wired in handlers.ts.
  */
 export function serverInstructions(isToolServed: (name: string) => boolean): string {
-  return `${serverCapabilitySummary(isToolServed)}\n\n${SUFFICIENCY_POLICY}`;
+  const blocks = [serverCapabilitySummary(isToolServed), SUFFICIENCY_POLICY];
+  if (isToolServed("run_marketplace_capability")) blocks.push(MARKETPLACE_SUFFICIENCY);
+  return blocks.join("\n\n");
 }
 
 /** The server instructions with every tool served. */

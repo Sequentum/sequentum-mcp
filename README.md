@@ -157,7 +157,7 @@ How much did I spend on server time vs exports last week?
 
 ## Available Tools
 
-The Sequentum MCP Server provides 47 tools across 9 categories for interacting with the Sequentum platform. See the [Tool Reference](./docs/tool-reference.md) for detailed documentation.
+The Sequentum MCP Server provides 52 tools across 10 categories for interacting with the Sequentum platform. See the [Tool Reference](./docs/tool-reference.md) for detailed documentation.
 
 <!-- BEGIN AUTO GENERATED TOOLS -->
 
@@ -217,12 +217,18 @@ The Sequentum MCP Server provides 47 tools across 9 categories for interacting w
   - [`start_agent_build`](docs/tool-reference.md#start_agent_build)
   - [`get_agent_build_status`](docs/tool-reference.md#get_agent_build_status)
   - [`stop_agent_build`](docs/tool-reference.md#stop_agent_build)
+- **Marketplace** (5 tools, served where the Control Center has the Marketplace switched on)
+  - [`search_marketplace`](docs/tool-reference.md#search_marketplace)
+  - [`list_marketplace_providers`](docs/tool-reference.md#list_marketplace_providers)
+  - [`get_marketplace_provider`](docs/tool-reference.md#get_marketplace_provider)
+  - [`run_marketplace_capability`](docs/tool-reference.md#run_marketplace_capability)
+  - [`get_marketplace_call`](docs/tool-reference.md#get_marketplace_call)
 
 <!-- END AUTO GENERATED TOOLS -->
 
 ## Structured output
 
-40 of the 47 tools declare an `outputSchema` and return `structuredContent` next to the usual
+45 of the 52 tools declare an `outputSchema` and return `structuredContent` next to the usual
 text block (MCP 2026-07-28). The text block is unchanged, so clients that ignore structured
 content see no difference. The seven acknowledgement-only tools (`stop_agent`, `kill_agent`,
 `delete_run`, `restore_agent_version`, `delete_agent_schedule`, `enable_agent_schedule`,
@@ -230,7 +236,8 @@ content see no difference. The seven acknowledgement-only tools (`stop_agent`, `
 
 - `start_agent` returns `{ "run": … }` in async mode and `{ "data": … }` in sync mode.
 - Tools that return a list (`list_spaces`, `get_space_agents`, `list_agent_schedules`,
-  `get_scheduled_runs`, `get_agent_versions`, `get_run_files`) have an array schema. Clients on a
+  `get_scheduled_runs`, `get_agent_versions`, `get_run_files`, `search_marketplace`,
+  `list_marketplace_providers`) have an array schema. Clients on a
   2025 protocol revision receive it wrapped as `{ "result": [...] }`, as the SDK projects it.
 - Status-like fields are numeric codes; their meanings are in each schema's descriptions.
 
@@ -381,12 +388,13 @@ down. `MAX_SESSIONS` is no longer read.
 | `MCP_RATE_LIMIT_WINDOW_MS` | `60000` (1 minute) | Rate-limit window applied to the `/mcp` endpoint. |
 | `MCP_RATE_LIMIT_MAX` | `100` | Maximum `/mcp` requests per window, per process, for each user and client. See "What the limit counts" and "Rate limiting across replicas" below before scaling horizontally. |
 | `TRUST_PROXY` | `1` | Passed to Express's `trust proxy` setting. Accepts `true`, `false`, a hop count (e.g. `1`), or a comma-separated CIDR/IP allowlist. The default trusts exactly one reverse proxy; see "TRUST_PROXY and rate-limit evasion" below before changing it, and never set it to `true` in production. |
+| `MARKETPLACE_RUN_HOLD_MS` | `45000` | How long `run_marketplace_capability` waits for its run before it returns `done: false` and the key to resume it. Must be a non-negative integer string. Keep it under the shortest client tool-call limit (ChatGPT, reported about 60 seconds). |
 | `MCP_TASKS_ENABLED` | `false` | Set to `true` (the exact string) to let `start_agent_build` return the build as an MCP Task to 2026-07-28 clients that declare `io.modelcontextprotocol/tasks`, and to answer `tasks/get` and `tasks/cancel`. Enable it only against a Control Center that serves `/api/v1/agent-builder/tasks`. While it is on, a legacy `initialize` also lists the extension, but a legacy `tools/call` never creates a task. |
 | `REQUIRE_AUTH` | `true` | Set to `false` to bypass the OAuth Bearer-token requirement on `/mcp`. For local testing only: the connection succeeds, but tools still fail without a valid backend token. |
 
 ### Tools follow the Control Center's routes
 
-A tool is useful only if the Control Center behind `SEQUENTUM_API_URL` serves the routes it calls, and older Control Center versions lack some. So the server reads `{SEQUENTUM_API_URL}/swagger/v1/swagger.json` (no credentials) at startup, waiting up to 5 seconds, and again every `CC_ROUTES_REFRESH_MS`. It serves only the tools whose Control Center routes are all listed. Skills and prompts that need a hidden tool are hidden too (the reference skills, which only explain behaviour, are always served), and the server instructions mention only the space actions that are served.
+A tool is useful only if the Control Center behind `SEQUENTUM_API_URL` serves the routes it calls, and older Control Center versions lack some. So the server reads `{SEQUENTUM_API_URL}/swagger/v1/swagger.json` (no credentials) at startup, waiting up to 5 seconds, and again every `CC_ROUTES_REFRESH_MS`. It serves only the tools whose Control Center routes are all listed. Skills and prompts that need a hidden tool are hidden too (the reference skills, which only explain behaviour, are always served), and the server instructions mention only the space actions, and the Marketplace, when they are served.
 
 - **Fail-open.** If the swagger cannot be read before the first success, every tool is served. After a success, a later failed or malformed read keeps the last good set.
 - **Changes reach clients.** Clients with an open subscription get `list_changed` notifications. Other clients see the change when they list again; list results carry a public cache hint of `LIST_CACHE_TTL_MS` (1 hour by default).

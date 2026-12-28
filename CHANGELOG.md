@@ -32,6 +32,14 @@
   `hiddenTools`, `hiddenSkills`), and clients with an open subscription get `list_changed`
   notifications when the set changes. It fails open: until a first good read every tool is served, and an unreadable
   swagger keeps the last good set.
+- **Five tools find and run Marketplace data products.** `search_marketplace`,
+  `list_marketplace_providers` and `get_marketplace_provider` find a capability and its inputs and
+  price; `run_marketplace_capability` runs it; `get_marketplace_call` reads a call and pages its rows.
+  A run can charge the organization, only when it succeeds with at least one row. The run tool returns
+  within about 45 seconds (`MARKETPLACE_RUN_HOLD_MS`, new): an unfinished run returns `done: false` and
+  an `idempotencyKey` that gets the same call back without a second run or charge, and an error that
+  leaves the outcome unknown gives the key too. The tools are served only where the Control Center has
+  the Marketplace switched on.
 - **The build status card shows a test run's rows and its page's screenshot as soon as the build
   has them.** `get_agent_build_status` with `waitSeconds` also returns early when a test run of the
   Agent returns new rows; the card then has the stage `Test run returned rows` and up to 3 rows. When

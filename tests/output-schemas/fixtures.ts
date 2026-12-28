@@ -91,4 +91,31 @@ export function diagnostics(o: Row = {}): Row {
   };
 }
 
+/** MarketplaceProviderDto: one capability with a typed input, its output schema and a sample. */
+export function marketplaceProvider(o: Row = {}): Row {
+  return {
+    slug: "example-auctions", name: "Example Auctions", domain: "auctions.example.com", category: "Automotive",
+    categories: ["Automotive"], description: "Invented car auctions", isOfficial: true, status: "Live",
+    priceMinCents: 1, priceMaxCents: 1, created: T0, logoUrl: "/marketplace/agents/providers/example-auctions/logo?v=1",
+    capabilities: [{
+      key: "cars/auction", name: "Car auction", description: "One auction by lot", priceCents: 1,
+      inputs: [{ name: "lot", type: "string", required: true, description: "The lot number", example: "A-1", default: null }],
+      sampleResponse: [{ lot: "A-1", bid: 1 }, { lot: "A-2", bid: 2 }, { lot: "A-3", bid: 3 }, { lot: "A-4", bid: 4 }],
+      status: "Live", release: "example-auctions/cars/auction@r1",
+      output: [{ name: "auctions", columns: [{ name: "lot", type: "string", required: true }] }],
+    }],
+    ...o,
+  };
+}
+
+/** MarketplaceCallDto. */
+export function marketplaceCall(o: Row = {}): Row {
+  return {
+    id: "0123456789abcdef0123456789abcdef", provider: "example-auctions", capability: "cars/auction",
+    options: { lot: "A-1" }, priceCents: 1, status: "Succeeded", data: [{ lot: "A-1", bid: 1200 }], rowsReturned: 1,
+    error: null, created: T0, completed: T1, chargedCents: 1, release: "example-auctions/cars/auction@r1",
+    releaseWithdrawn: false, ...o,
+  };
+}
+
 export { T0, T1, T_NO_OFFSET };

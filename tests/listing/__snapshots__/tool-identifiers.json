@@ -447,6 +447,40 @@
     }
   },
   {
+    "name": "get_marketplace_call",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "callId"
+      ],
+      "properties": {
+        "callId": {
+          "type": "string"
+        },
+        "maxRows": {
+          "type": "number"
+        },
+        "rowOffset": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_marketplace_provider",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "provider"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
     "name": "get_personal_agent_count",
     "inputSchema": {
       "type": "object",
@@ -719,6 +753,14 @@
     }
   },
   {
+    "name": "list_marketplace_providers",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {}
+    }
+  },
+  {
     "name": "list_spaces",
     "inputSchema": {
       "type": "object",
@@ -806,6 +848,33 @@
     }
   },
   {
+    "name": "run_marketplace_capability",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "capability",
+        "provider"
+      ],
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "idempotencyKey": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "object"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
     "name": "run_space_agents",
     "inputSchema": {
       "type": "object",
@@ -831,6 +900,23 @@
       ],
       "properties": {
         "maxRecords": {
+          "type": "number"
+        },
+        "query": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "search_marketplace",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "query"
+      ],
+      "properties": {
+        "limit": {
           "type": "number"
         },
         "query": {

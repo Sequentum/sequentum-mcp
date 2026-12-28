@@ -50,9 +50,11 @@ describe("route fixtures", () => {
 });
 
 describe("action routes", () => {
-  it("every action route is in the QA swagger", () => {
+  it("every action route is in the QA swagger, except the Marketplace's", () => {
     const qa = routeKeysFromSwagger(swaggerFromRouteList(qaFixture));
     for (const [action, route] of Object.entries(CONTROL_CENTER_ACTION_ROUTES)) {
+      // The Control Center leaves these out of its swagger while the Marketplace is off, as it is in QA.
+      if (action.startsWith("ApiMarketplaceController.")) continue;
       expect(qa, action).toContain(routeKey(route.method, route.path));
     }
   });
@@ -62,6 +64,11 @@ describe("action routes", () => {
     ["ApiSpaceController.RenameSpace", "PUT", "/api/v1/spaces/{spaceId}/name"],
     ["ApiSpaceController.MoveAgents", "POST", "/api/v1/spaces/{spaceId}/agents/move"],
     ["ApiAgentController.RenameAgent", "PUT", "/api/v1/agent/{agentId}/name"],
+    ["ApiMarketplaceController.Search", "GET", "/api/v1/marketplace/search"],
+    ["ApiMarketplaceController.Providers", "GET", "/api/v1/marketplace/providers"],
+    ["ApiMarketplaceController.Provider", "GET", "/api/v1/marketplace/providers/{provider}"],
+    ["ApiMarketplaceController.Run", "POST", "/api/v1/marketplace/run"],
+    ["ApiMarketplaceController.Call", "GET", "/api/v1/marketplace/calls/{id}"],
   ] as const)("%s is %s %s", (action, method, path) => {
     expect(CONTROL_CENTER_ACTION_ROUTES[action]).toEqual({ method, path });
   });
@@ -88,6 +95,9 @@ describe("tool routes against the tool handlers", () => {
     cronExpression: "0 2 * * *",
     startDate: "2026-01-01",
     endDate: "2026-01-31",
+    provider: SESSION,
+    capability: "example",
+    callId: SESSION,
   };
   /** Not gated: a build card without its screenshot still works. */
   const OPTIONAL = routeKey("GET", "/api/v1/agent-builder/{sessionId}/screenshot");

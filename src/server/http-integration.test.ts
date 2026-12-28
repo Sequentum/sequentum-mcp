@@ -113,7 +113,7 @@ describe("POST /mcp through the real Express app", () => {
     const body = JSON.parse((await res.text()).replace(/^event: message\ndata: /, ""));
     // A global express.json() consumes the stream and yields -32700 here.
     expect(body.error).toBeUndefined();
-    expect(body.result.tools.length).toBe(47);
+    expect(body.result.tools.length).toBe(52);
   });
 
   it("answers 413 to a request body over 4 MiB", async () => {
