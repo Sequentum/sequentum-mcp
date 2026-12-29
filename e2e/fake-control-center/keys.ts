@@ -38,11 +38,14 @@ const base64url = (value: unknown): string => Buffer.from(JSON.stringify(value))
 
 export function mintToken(key: SigningKey, opts: MintOptions): string {
   const header = { alg: "RS256", typ: "JWT", kid: key.kid };
+  const tokenType = opts.tokenType ?? "authorization_code";
   const payload = {
     aud: opts.aud,
     exp: Math.floor(Date.now() / 1000) + (opts.expiresInSec ?? 3600),
     scope: (opts.scopes ?? ALL_SCOPES).join(" "),
-    token_type: opts.tokenType ?? "authorization_code",
+    token_type: tokenType,
+    // A server key belongs to a client, not a user.
+    ...(tokenType === "client_credentials" ? {} : { userId: "1" }),
     clientId: opts.clientId ?? "e2e-client",
     // Unique per token, so revoking one token in a test never revokes another.
     jti: randomUUID(),

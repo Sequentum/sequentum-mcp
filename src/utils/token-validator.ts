@@ -44,6 +44,8 @@ export interface Claims {
    * string — which the Control Center treats as granting nothing.
    */
   readonly scopes: readonly string[];
+  /** The `userId` claim, when it is a string. Server keys (`client_credentials`) carry none. */
+  readonly userId?: string;
   /** The `clientId` claim (camelCase, as Control Center mints it), when it is a string. */
   readonly clientId?: string;
   /**
@@ -236,7 +238,7 @@ export async function validateToken(
     return { kind: "rejected", reason: "wrong-audience", kid };
   }
 
-  const { scope, clientId, token_type: tokenType } = parsed.payload;
+  const { scope, userId, clientId, token_type: tokenType } = parsed.payload;
   return {
     kind: "valid",
     claims: {
@@ -244,6 +246,7 @@ export async function validateToken(
       exp,
       kid,
       scopes: typeof scope === "string" ? scope.split(" ").filter(Boolean) : [],
+      ...(typeof userId === "string" ? { userId } : {}),
       ...(typeof clientId === "string" ? { clientId } : {}),
       ...(typeof tokenType === "string" ? { tokenType } : {}),
     },

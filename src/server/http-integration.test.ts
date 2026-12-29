@@ -5,7 +5,7 @@ import { ALL_TOOLS_SERVED } from "./availability.js";
 import type { ControlCenterRoutesSource } from "../utils/control-center-routes.js";
 import glamaClaim from "./well-known/glama.json" with { type: "json" };
 import { MCP_RATE_LIMIT_MAX, MCP_TASKS_ENABLED, RATE_LIMIT_ERROR_CODE } from "./constants.js";
-import { connect } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 import { SUPPORTED_SCOPES, buildAuthChallenge } from "../utils/oauth-metadata.js";
 import type { ResourceScopesSource } from "../utils/resource-scopes.js";
 import { API_CONTENT_SECURITY_POLICY } from "./csp.js";
@@ -224,8 +224,40 @@ describe("POST /mcp through the real Express app", () => {
     const first = await post("203.0.113.10, 192.0.2.1");
     const second = await post("198.51.100.77, 192.0.2.1");
 
+    const third = await post("203.0.113.10, 192.0.2.2");
+
     const remaining = (res: Response) => Number(res.headers.get("ratelimit-remaining"));
     expect(remaining(second)).toBe(remaining(first) - 1);
+    // Another address has its own budget.
+    expect(remaining(third)).toBe(remaining(first));
+  });
+
+  it.each([
+    ["TRUST_PROXY=false ignores X-Forwarded-For", "false", { "x-forwarded-for": "192.0.2.1" }, "TRUST_PROXY=false"],
+    ["the proxy writes an address with a port", undefined, { "x-forwarded-for": "192.0.2.1:5000" }, '"192.0.2.1:5000"'],
+    ["the proxy writes only the Forwarded header", undefined, { forwarded: "for=192.0.2.1" }, "Forwarded header"],
+  ])("warns once when %s", async (_name, trustProxy, proxyHeaders, expected) => {
+    if (trustProxy !== undefined) process.env.TRUST_PROXY = trustProxy;
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      lines.push(args.map(String).join(" "));
+    });
+    const other = await startHttpServer("https://api.example.test", "https://api.example.test", "9.9.9", 0, "127.0.0.1");
+    try {
+      const { port } = other.address() as AddressInfo;
+      const send = (headers: HeadersInit) =>
+        fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", headers, body: "{}" });
+      const warnings = () => lines.filter((l) => l.includes("Warning") && l.includes(expected));
+
+      await send({});
+      expect(warnings()).toHaveLength(0);
+      await send(proxyHeaders);
+      await send(proxyHeaders);
+      expect(warnings()).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+      await new Promise<void>((resolve) => other.close(() => resolve()));
+    }
   });
 });
 
@@ -2029,6 +2061,129 @@ describe("token validation on /mcp (SE4-3856)", () => {
 
       expect(res.status).toBe(401);
       expect(res.headers.get("www-authenticate")).toContain("Bearer");
+    });
+  });
+
+  describe("rate limiting after the token check", () => {
+    const OVER = MCP_RATE_LIMIT_MAX + 1;
+    const future = () => Math.floor(Date.now() / 1000) + 3600;
+
+    const userToken = (userId: string, extra: Record<string, unknown> = {}) =>
+      mint({
+        exp: future(),
+        aud: process.env.MCP_CANONICAL_ORIGIN,
+        userId,
+        clientId: "shared-app",
+        token_type: "authorization_code",
+        ...extra,
+      });
+    const serverKey = (clientId: string) =>
+      mint({ exp: future(), aud: process.env.MCP_CANONICAL_ORIGIN, clientId, token_type: "client_credentials" });
+
+    const remaining = (res: Response) => Number(res.headers.get("ratelimit-remaining") ?? NaN);
+
+    /** Send `count` requests one after another; returns their statuses and the last response. */
+    async function sendMany(count: number, send: (i: number) => Promise<Response>) {
+      const statuses: number[] = [];
+      let last: Response | undefined;
+      for (let i = 0; i < count; i++) {
+        last = await send(i);
+        await last.clone().arrayBuffer();
+        statuses.push(last.status);
+      }
+      return { statuses, last: last! };
+    }
+
+    /** Lines written to console.error while `run` executes. */
+    async function captureLog(run: () => Promise<void>): Promise<string[]> {
+      const lines: string[] = [];
+      const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+        lines.push(args.map(String).join(" "));
+      });
+      try {
+        await run();
+      } finally {
+        spy.mockRestore();
+      }
+      return lines;
+    }
+
+    const suppressed = (lines: string[]) => lines.filter((l) => l.includes("auth=suppressed"));
+
+    const noToken = () => fetch(`${base}/mcp`, { method: "POST", body: "{}" });
+    const expired = async () => post(await userToken("1", { exp: Math.floor(Date.now() / 1000) - 3600 }));
+
+    it.each([
+      ["a token that is not a JWT", () => post("sk-not-a-jwt")],
+      ["an expired token", expired],
+      ["no token", noToken],
+    ])("always answers %s with 401 and leaves verified budgets alone", async (_name, send) => {
+      const { statuses, last } = await sendMany(OVER, send);
+      expect(new Set(statuses)).toEqual(new Set([401]));
+      expect(last.headers.get("www-authenticate")).toContain("resource_metadata=");
+      expect(last.headers.get("ratelimit-remaining")).toBeNull();
+
+      const verified = await post(await userToken("1"));
+      expect(verified.status).toBe(200);
+      expect(remaining(verified)).toBe(MCP_RATE_LIMIT_MAX - 1);
+    });
+
+    it("gives each user behind one address and client their own budget", async () => {
+      const first = await userToken("1");
+      const { statuses, last } = await sendMany(OVER, () => post(first));
+      expect(new Set(statuses.slice(0, -1))).toEqual(new Set([200]));
+      expect(last.status).toBe(429);
+      expect(last.headers.get("retry-after")).not.toBeNull();
+      expect(await last.json()).toEqual({
+        jsonrpc: "2.0",
+        error: { code: RATE_LIMIT_ERROR_CODE, message: "Too many requests. Please slow down." },
+        id: null,
+      });
+
+      expect((await post(await userToken("2"))).status).toBe(200);
+    });
+
+    it("shares one budget between a user's tokens, and between GET and POST", async () => {
+      const second = await userToken("1", { jti: "b" });
+      expect(remaining(await post(await userToken("1")))).toBe(MCP_RATE_LIMIT_MAX - 1);
+      expect(remaining(await post(second))).toBe(MCP_RATE_LIMIT_MAX - 2);
+      const get = await fetch(`${base}/mcp`, { headers: { authorization: `Bearer ${second}` } });
+      expect(remaining(get)).toBe(MCP_RATE_LIMIT_MAX - 3);
+    });
+
+    it("counts a server key by client", async () => {
+      expect(remaining(await post(await serverKey("a")))).toBe(MCP_RATE_LIMIT_MAX - 1);
+      expect(remaining(await post(await serverKey("a")))).toBe(MCP_RATE_LIMIT_MAX - 2);
+      expect(remaining(await post(await serverKey("b")))).toBe(MCP_RATE_LIMIT_MAX - 1);
+    });
+
+    it("limits unchecked tokens by address and caps their log lines", async () => {
+      await new Promise<void>((resolve) => jwks.close(() => resolve()));
+      let statuses: number[] = [];
+      const lines = await captureLog(async () => {
+        ({ statuses } = await sendMany(OVER + 5, async (i) => post(await userToken(String(i)))));
+      });
+
+      expect(new Set(statuses.slice(0, MCP_RATE_LIMIT_MAX))).toEqual(new Set([200]));
+      expect(new Set(statuses.slice(MCP_RATE_LIMIT_MAX))).toEqual(new Set([429]));
+      expect(lines.filter((l) => l.includes("auth=unverifiable"))).toHaveLength(MCP_RATE_LIMIT_MAX);
+      expect(suppressed(lines)).toEqual([
+        "[MCP] auth=suppressed reason=log-cap first=unverifiable:jwks-unreachable",
+      ]);
+    });
+
+    it.each([
+      ["rejected tokens", () => post("sk-not-a-jwt"), "auth=rejected", "rejected:malformed"],
+      ["missing tokens", noToken, "no Bearer token provided", "rejected:no-token"],
+    ])("caps the log lines of %s without changing the answer", async (_name, send, line, first) => {
+      let statuses: number[] = [];
+      const lines = await captureLog(async () => {
+        ({ statuses } = await sendMany(OVER + 5, send));
+      });
+
+      expect(new Set(statuses)).toEqual(new Set([401]));
+      expect(lines.filter((l) => l.includes(line))).toHaveLength(MCP_RATE_LIMIT_MAX);
+      expect(suppressed(lines)).toEqual([`[MCP] auth=suppressed reason=log-cap first=${first}`]);
     });
   });
 });
