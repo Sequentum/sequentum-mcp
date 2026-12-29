@@ -89,6 +89,20 @@
     }
   },
   {
+    "name": "create_space",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
     "name": "delete_agent_schedule",
     "inputSchema": {
       "type": "object",

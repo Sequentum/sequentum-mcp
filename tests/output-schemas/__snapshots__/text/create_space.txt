@@ -1,0 +1,11 @@
+{
+  "id": 945,
+  "name": "Market prices",
+  "organizationId": 1,
+  "created": "2026-09-30T14:03:11.123456Z",
+  "isDefaultAccess": true,
+  "scope": "Private",
+  "runRetentionHours": null,
+  "initiatedBy": null,
+  "access": []
+}
