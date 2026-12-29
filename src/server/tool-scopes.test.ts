@@ -66,8 +66,8 @@ const EXPECTED_TOOL_SCOPES: Record<string, readonly string[]> = {
     "get_agent_cost_breakdown",
     "get_agent_runs_cost",
   ]),
-  // Starts the session (agents:write), polls its status (agents:read), and stops it on
-  // cancel (agents:write): the one tool that needs two scopes.
+  // Starts the session (agents:write) and polls its status (agents:read): the one tool that
+  // needs two scopes.
   start_agent_build: ["agents:read", "agents:write"],
 };
 

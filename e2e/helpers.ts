@@ -33,6 +33,8 @@ export interface ConnectOptions {
   elicitation?: ElicitationAnswer;
   /** When `next` is a number, every request goes to that instance (see proxy.ts). */
   route?: { next: number | null };
+  /** The MCP endpoint to connect to; defaults to the proxy's. */
+  url?: string;
   /** Called once per elicitation the client answers. */
   onElicit?: (message: string) => void;
   /** Passed through to the SDK client (e.g. `{ autoFulfill: false }`). */
@@ -51,7 +53,7 @@ export async function connectClient(opts: ConnectOptions): Promise<Client> {
     return fetch(input, { ...init, headers });
   };
 
-  const transport = new StreamableHTTPClientTransport(new URL(inject("mcpUrl")), {
+  const transport = new StreamableHTTPClientTransport(new URL(opts.url ?? inject("mcpUrl")), {
     requestInit: bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : undefined,
     fetch: routedFetch,
   });
@@ -145,6 +147,15 @@ export const fakeCc = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ token: revokedToken, description }),
     });
+  },
+  /** Leave routes ("METHOD /path") out of the fake's swagger document until the next reset. */
+  async hideRoutes(routes: string[]): Promise<void> {
+    const response = await fetch(`${inject("fakeCcUrl")}/__e2e/hide-routes`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ routes }),
+    });
+    if (!response.ok) throw new Error(`hide-routes failed: HTTP ${response.status}`);
   },
   /** Make the fake answer `nonAdminToken` as a user who is not an organization administrator. */
   async nonAdmin(nonAdminToken: string): Promise<void> {

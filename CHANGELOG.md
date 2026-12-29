@@ -23,6 +23,15 @@
 
 ### Added
 
+- **Tools, prompts and skills follow the connected Control Center's routes.** The server reads
+  the Control Center's swagger (`{SEQUENTUM_API_URL}/swagger/v1/swagger.json`, no credentials) at
+  startup, waiting up to 5 seconds, and again every `CC_ROUTES_REFRESH_MS` (new; default 300000,
+  minimum 60000, maximum 2147483647). A tool whose routes the Control Center lacks is not served, and the prompts and
+  skills that need it are hidden with it; the server instructions mention only the space actions
+  that are served. `/health` reports this as `controlCenterRoutes` (`status`, `checkedAt`,
+  `hiddenTools`, `hiddenSkills`), and clients with an open subscription get `list_changed`
+  notifications when the set changes. It fails open: until a first good read every tool is served, and an unreadable
+  swagger keeps the last good set.
 - **The build status card shows a test run's rows and its page's screenshot as soon as the build
   has them.** `get_agent_build_status` with `waitSeconds` also returns early when a test run of the
   Agent returns new rows; the card then has the stage `Test run returned rows` and up to 3 rows. When
