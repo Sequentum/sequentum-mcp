@@ -18,7 +18,7 @@ describe("every tool either declares an output schema or is exempt", () => {
     const names = new Set(tools.map((t) => t.name));
     for (const name of Object.keys(OUTPUT_SCHEMA_EXEMPT)) expect(names).toContain(name);
     for (const name of Object.keys(outputSchemas)) expect(names).toContain(name);
-    expect(Object.keys(outputSchemas)).toHaveLength(36);
+    expect(Object.keys(outputSchemas)).toHaveLength(37);
   });
 
   it("has at least one case per schema'd tool", () => {

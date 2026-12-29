@@ -146,6 +146,14 @@ export const fakeCc = {
       body: JSON.stringify({ token: revokedToken, description }),
     });
   },
+  /** Make the fake answer `nonAdminToken` as a user who is not an organization administrator. */
+  async nonAdmin(nonAdminToken: string): Promise<void> {
+    await fetch(`${inject("fakeCcUrl")}/__e2e/non-admin`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: nonAdminToken }),
+    });
+  },
 };
 
 export const proxyLog = {
