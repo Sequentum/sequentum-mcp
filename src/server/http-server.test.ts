@@ -240,6 +240,20 @@ describe("applyTrustProxy", () => {
     expect(spy.mock.calls.flat().join(" ")).toMatch(/TRUST_PROXY/);
     spy.mockRestore();
   });
+
+  // express-rate-limit gives this warning only with its default key, which /mcp replaces.
+  it.each([
+    ["true", 1],
+    ["1", 0],
+    ["10.0.0.0/8", 0],
+  ])("with TRUST_PROXY=%s, warns %i time(s) that clients can choose their address", (raw, times) => {
+    const app = express();
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    applyTrustProxy(app, raw);
+    const warnings = spy.mock.calls.flat().filter((line) => String(line).includes("TRUST_PROXY=true"));
+    spy.mockRestore();
+    expect(warnings).toHaveLength(times);
+  });
 });
 
 // ---------------------------------------------------------------------------

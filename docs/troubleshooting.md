@@ -69,7 +69,7 @@ rejected, so re-add the connector with that URL. If the URL is already right,
 your client is reusing its stored tokens: remove the connector and add it again.
 
 **Diagnosing a report as an operator.** The server logs one line per rejected
-token:
+token, up to a limit for each IP address:
 
     [MCP] auth=rejected reason=expired kid="STXjwgTe" age=417s client="claude-desktop"
 
@@ -113,6 +113,14 @@ through and the API decided it. Two reasons appear there:
 
 A sustained run of `jwks-unreachable` means validation has degraded to
 pass-through and needs attention.
+
+These lines are capped for each IP address: `MCP_RATE_LIMIT_MAX` lines (default
+100) per `MCP_RATE_LIMIT_WINDOW_MS` (default one minute), except `upstream-revoked`,
+which is never capped. After the last one the server logs
+`[MCP] auth=suppressed reason=log-cap first=<outcome>:<reason>`, naming only the
+first line it left out, and then nothing more for that address until the next
+window. Users of a hosted client share its addresses, so while a cap is in effect
+a missing `auth=rejected` line does not mean the token was accepted.
 
 ---
 
@@ -215,10 +223,12 @@ The Sequentum API limit can also show up as:
   client's OAuth access token, so each connected client has its own budget, separate from REST
   API calls made with an API key, even on the same account. Sessions, conversations or workers
   that share one connection share its budget.
-- **MCP server** (`-32010`): counted per IP address the MCP server sees, shared by every client
-  connecting from it. With a hosted client, such as Claude.ai, ChatGPT or the Claude API's MCP
-  connector, that is the platform's address, not yours, and its other users may share it. Every
-  MCP request counts, not only tool calls. It answers with HTTP `429` and a `Retry-After` header.
+- **MCP server** (`-32010`): counted for each user and client together. Your sessions on one
+  client, such as Claude.ai or ChatGPT, share a budget; other users of that client have their own.
+  While the server cannot fetch the keys that verify tokens, it counts by IP address instead, so
+  everyone behind one address shares a budget.
+  Every MCP request whose token is accepted counts, not only tool calls. It answers with HTTP
+  `429` and a `Retry-After` header.
 
 Each tool call, `sequentum://` resource read and `tasks/cancel` is one API request, except:
 
@@ -250,9 +260,9 @@ Each tool call, `sequentum://` resource read and `tasks/cancel` is one API reque
    again
 2. **Reduce request frequency** if running automated scripts
 3. **Give each worker its own connection** (its own OAuth sign-in) to get separate API budgets;
-   workers behind one IP address still share the MCP server limit. Signing in, token refreshes
-   and client registrations are rate-limited too, so set connections up ahead of time and start
-   workers a few at a time rather than all at once
+   workers signed in as the same user on the same client still share the MCP server limit.
+   Signing in, token refreshes and client registrations are rate-limited too, so set connections
+   up ahead of time and start workers a few at a time rather than all at once
 4. **Use larger pages**: raise `recordsPerPage` (`list_agents` takes up to 100, default 50) so a
    list takes fewer requests
 

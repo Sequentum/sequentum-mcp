@@ -112,7 +112,7 @@ describe("validateToken", () => {
     }
   });
 
-  it("exposes the scope, clientId and token_type claims the scope challenge needs", async () => {
+  it("exposes the scope, userId, clientId and token_type claims the server acts on", async () => {
     const pair = await generatePair();
     // The claim names and shapes Control Center's OAuthService.GenerateUserToken mints:
     // a space-delimited `scope` string and a camelCase `clientId`.
@@ -123,6 +123,7 @@ describe("validateToken", () => {
         exp: future(),
         aud: ORIGIN,
         scope: "agents:read  runs:read offline_access",
+        userId: "7",
         clientId: "https://claude.ai/oauth/client.json",
         token_type: "authorization_code",
       }
@@ -133,17 +134,18 @@ describe("validateToken", () => {
     expect(verdict.kind).toBe("valid");
     if (verdict.kind === "valid") {
       expect(verdict.claims.scopes).toEqual(["agents:read", "runs:read", "offline_access"]);
+      expect(verdict.claims.userId).toBe("7");
       expect(verdict.claims.clientId).toBe("https://claude.ai/oauth/client.json");
       expect(verdict.claims.tokenType).toBe("authorization_code");
     }
   });
 
-  it("reports no scopes and no client or token type when those claims are absent or not strings", async () => {
+  it("reports no scopes and no user, client or token type when those claims are absent or not strings", async () => {
     const pair = await generatePair();
     const token = await signJwt(
       pair.privateKey,
       { alg: "RS256", kid: "k1" },
-      { exp: future(), aud: ORIGIN, scope: ["agents:read"], clientId: 42 }
+      { exp: future(), aud: ORIGIN, scope: ["agents:read"], userId: 7, clientId: 42 }
     );
 
     const verdict = await validateToken(token, ORIGIN, keySource({ k1: pair.publicKey }));
@@ -151,6 +153,7 @@ describe("validateToken", () => {
     expect(verdict.kind).toBe("valid");
     if (verdict.kind === "valid") {
       expect(verdict.claims.scopes).toEqual([]);
+      expect(verdict.claims.userId).toBeUndefined();
       expect(verdict.claims.clientId).toBeUndefined();
       expect(verdict.claims.tokenType).toBeUndefined();
     }
