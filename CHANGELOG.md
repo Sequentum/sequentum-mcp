@@ -2,6 +2,18 @@
 
 <!-- A prod release renames its "Unreleased" section to the released version and date. -->
 
+## [3.2.2] - Unreleased
+
+### Added
+
+- **`create_space` creates a space (a folder of agents) by name and returns it**, so a client can
+  build an agent into it right away with `start_agent_build`'s `spaceId`. The space gets the
+  Control Center's "New space" defaults (default access, Private scope). Only organization
+  administrators can create spaces; for anyone else the tool error carries the Control Center's
+  reason instead of the generic "Access Denied" line. Duplicate, reserved, too short or too long
+  names are refused with the Control Center's message. Needs the `spaces:write` scope and a Control
+  Center that serves `POST /api/v1/spaces`.
+
 ## [3.1.2] - Unreleased
 
 ### BREAKING CHANGES
