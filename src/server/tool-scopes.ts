@@ -12,13 +12,16 @@
  * The source of truth is the Control Center's golden table,
  * `SeControlCenter.Tests/OAuth/TestExternalV1ScopeMap.cs` in se4-main. The table below copies
  * the rows for the actions this server calls, keyed the same way, so the two can be compared
- * line by line. Each tool and resource then names the actions it calls, and its scopes are
- * derived from them rather than restated. When a tool starts calling another endpoint, or the
- * Control Center moves an action to a different scope, update the rows here.
+ * line by line. A second table gives each action's route, read from the calls in
+ * src/api/api-client.ts. Each tool and resource then names the actions it calls; its scopes, and
+ * a tool's routes, are derived from them rather than restated. When a tool starts calling another
+ * endpoint, or the Control Center moves an action to a different scope or route, update the
+ * rows here.
  */
 
 import type { ScopeChallengeHandler } from "@modelcontextprotocol/server";
 import { OFFLINE_ACCESS_SCOPE } from "../utils/oauth-metadata.js";
+import type { ControlCenterRoute } from "./cc-routes.js";
 
 /** Control Center V1 action (`Controller.Method`) → the scope its `ScopeRequirement` demands. */
 const CONTROL_CENTER_ACTION_SCOPES = {
@@ -80,7 +83,67 @@ const CONTROL_CENTER_ACTION_SCOPES = {
   "ApiBillingController.GetAgentRuns": "billing:read",
 } as const;
 
-type ControlCenterAction = keyof typeof CONTROL_CENTER_ACTION_SCOPES;
+export type ControlCenterAction = keyof typeof CONTROL_CENTER_ACTION_SCOPES;
+
+/** Control Center V1 action → the route its API client call hits (see src/api/api-client.ts). */
+export const CONTROL_CENTER_ACTION_ROUTES: Readonly<Record<ControlCenterAction, ControlCenterRoute>> = {
+  // ApiAgentController
+  "ApiAgentController.GetAllAgents": { method: "GET", path: "/api/v1/agent/all" },
+  "ApiAgentController.SearchAgents": { method: "GET", path: "/api/v1/agent/search" },
+  "ApiAgentController.GetAgentSearchCount": { method: "GET", path: "/api/v1/agent/search/count" },
+  "ApiAgentController.GetPersonalAgentCount": { method: "GET", path: "/api/v1/agent/personal/count" },
+  "ApiAgentController.RenameAgent": { method: "PUT", path: "/api/v1/agent/{agentId}/name" },
+  "ApiAgentController.GetAgentRuns": { method: "GET", path: "/api/v1/agent/{agentId}/runs" },
+  "ApiAgentController.GetAgentRunSummary": { method: "GET", path: "/api/v1/agent/{agentId}/runs/summary" },
+  "ApiAgentController.GetRunStatus": { method: "GET", path: "/api/v1/agent/{agentId}/run/{runId}/status" },
+  "ApiAgentController.GetRunFiles": { method: "GET", path: "/api/v1/agent/{agentId}/run/{runId}/files" },
+  "ApiAgentController.GetRunFile": { method: "GET", path: "/api/v1/agent/{agentId}/run/{runId}/file/{fileId}/download" },
+  "ApiAgentController.GetAgent": { method: "GET", path: "/api/v1/agent/{agentId}" },
+  "ApiAgentController.StartAgent": { method: "POST", path: "/api/v1/agent/{agentId}/start" },
+  "ApiAgentController.StopAgent": { method: "POST", path: "/api/v1/agent/{agentId}/run/{runId}/stop" },
+  "ApiAgentController.KillAgent": { method: "POST", path: "/api/v1/agent/{agentId}/run/{runId}/kill" },
+  "ApiAgentController.DeleteRun": { method: "DELETE", path: "/api/v1/agent/{agentId}/run/{runId}" },
+  "ApiAgentController.RestoreVersion": { method: "POST", path: "/api/v1/agent/{agentId}/version/{versionNumber}/restore" },
+  "ApiAgentController.GetAgentVersions": { method: "GET", path: "/api/v1/agent/{agentId}/versions" },
+  "ApiAgentController.GetAgentSchedules": { method: "GET", path: "/api/v1/agent/{agentId}/schedules" },
+  "ApiAgentController.CreateSchedule": { method: "POST", path: "/api/v1/agent/{agentId}/schedules" },
+  "ApiAgentController.DeleteSchedule": { method: "DELETE", path: "/api/v1/agent/{agentId}/schedules/{scheduleId}" },
+  "ApiAgentController.GetScheduleById": { method: "GET", path: "/api/v1/agent/{agentId}/schedules/{scheduleId}" },
+  "ApiAgentController.UpdateSchedule": { method: "PUT", path: "/api/v1/agent/{agentId}/schedules/{scheduleId}" },
+  "ApiAgentController.EnableSchedule": { method: "POST", path: "/api/v1/agent/{agentId}/schedules/{scheduleId}/enable" },
+  "ApiAgentController.DisableSchedule": { method: "POST", path: "/api/v1/agent/{agentId}/schedules/{scheduleId}/disable" },
+
+  // ApiAgentBuilderController
+  "ApiAgentBuilderController.StartSession": { method: "POST", path: "/api/v1/agent-builder/start" },
+  "ApiAgentBuilderController.GetStatus": { method: "GET", path: "/api/v1/agent-builder/{sessionId}/status" },
+  "ApiAgentBuilderController.StopSession": { method: "POST", path: "/api/v1/agent-builder/{sessionId}/stop" },
+
+  // ApiSpaceController
+  "ApiSpaceController.GetAllSpaces": { method: "GET", path: "/api/v1/spaces" },
+  "ApiSpaceController.GetSpace": { method: "GET", path: "/api/v1/spaces/{spaceId}" },
+  "ApiSpaceController.GetSpaceAgents": { method: "GET", path: "/api/v1/spaces/{spaceId}/agents" },
+  "ApiSpaceController.GetSpaceAgentCount": { method: "GET", path: "/api/v1/spaces/{spaceId}/agents/count" },
+  "ApiSpaceController.CreateSpace": { method: "POST", path: "/api/v1/spaces" },
+  "ApiSpaceController.RenameSpace": { method: "PUT", path: "/api/v1/spaces/{spaceId}/name" },
+  "ApiSpaceController.MoveAgents": { method: "POST", path: "/api/v1/spaces/{spaceId}/agents/move" },
+  "ApiSpaceController.RunAllAgentsInSpace": { method: "POST", path: "/api/v1/spaces/{spaceId}/run-all" },
+  "ApiSpaceController.SearchSpaceByName": { method: "GET", path: "/api/v1/spaces/search" },
+
+  // ApiAnalyticsController
+  "ApiAnalyticsController.GetRunsSummary": { method: "GET", path: "/api/v1/analytics/runs/summary" },
+  "ApiAnalyticsController.GetRecordsSummary": { method: "GET", path: "/api/v1/analytics/records/summary" },
+  "ApiAnalyticsController.GetUpcomingSchedules": { method: "GET", path: "/api/v1/analytics/schedules/upcoming" },
+  "ApiAnalyticsController.GetRunDiagnostics": { method: "GET", path: "/api/v1/analytics/agents/{agentId}/runs/{runId}/diagnostics" },
+  "ApiAnalyticsController.GetLatestFailure": { method: "GET", path: "/api/v1/analytics/agents/{agentId}/latest-failure" },
+
+  // ApiBillingController
+  "ApiBillingController.GetCreditsBalance": { method: "GET", path: "/api/v1/billing/credits" },
+  "ApiBillingController.GetSpendingSummary": { method: "GET", path: "/api/v1/billing/spending" },
+  "ApiBillingController.GetCreditHistory": { method: "GET", path: "/api/v1/billing/history" },
+  "ApiBillingController.GetAgentsUsage": { method: "GET", path: "/api/v1/billing/agents" },
+  "ApiBillingController.GetAgentCostBreakdown": { method: "GET", path: "/api/v1/billing/agents/{agentId}" },
+  "ApiBillingController.GetAgentRuns": { method: "GET", path: "/api/v1/billing/agents/{agentId}/runs" },
+};
 
 /** Tool name → the Control Center actions its handler calls (see src/api/api-client.ts). */
 const TOOL_ACTIONS: Readonly<Record<string, readonly ControlCenterAction[]>> = {
@@ -128,12 +191,8 @@ const TOOL_ACTIONS: Readonly<Record<string, readonly ControlCenterAction[]>> = {
   get_records_summary: ["ApiAnalyticsController.GetRecordsSummary"],
   get_run_diagnostics: ["ApiAnalyticsController.GetRunDiagnostics"],
   get_latest_failure: ["ApiAnalyticsController.GetLatestFailure"],
-  // Starts the session, polls its status until done, and stops it if the client cancels.
-  start_agent_build: [
-    "ApiAgentBuilderController.StartSession",
-    "ApiAgentBuilderController.GetStatus",
-    "ApiAgentBuilderController.StopSession",
-  ],
+  // Starts the session and polls its status; it never stops it, even when the client cancels.
+  start_agent_build: ["ApiAgentBuilderController.StartSession", "ApiAgentBuilderController.GetStatus"],
   get_agent_build_status: ["ApiAgentBuilderController.GetStatus"],
   stop_agent_build: ["ApiAgentBuilderController.StopSession"],
 };
@@ -171,6 +230,15 @@ function scopesOf(actionsByKey: Readonly<Record<string, readonly ControlCenterAc
 
 /** Tool name → every scope the tool's calls need. */
 export const TOOL_SCOPES = scopesOf(TOOL_ACTIONS);
+
+/** Tool name → every Control Center route the tool's calls hit. */
+export const TOOL_ROUTES: Readonly<Record<string, readonly ControlCenterRoute[]>> =
+  Object.fromEntries(
+    Object.entries(TOOL_ACTIONS).map(([tool, actions]) => [
+      tool,
+      actions.map((action) => CONTROL_CENTER_ACTION_ROUTES[action]),
+    ])
+  );
 
 /** Resource URI or URI template → every scope reading it needs. */
 export const RESOURCE_SCOPES = scopesOf(RESOURCE_ACTIONS);

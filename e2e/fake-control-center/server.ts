@@ -6,6 +6,8 @@
  */
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
+import { routeKey, swaggerFromRouteList } from "../../src/server/cc-routes.js";
+import { CONTROL_CENTER_ACTION_ROUTES } from "../../src/server/tool-scopes.js";
 import { API_SCOPES } from "../../src/utils/oauth-metadata.js";
 import type { SigningKey } from "./keys.js";
 import { FakeState } from "./state.js";
@@ -81,6 +83,27 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
     }
     state.nonAdmins.add(token);
     res.status(204).end();
+  });
+
+  // Body: { routes: ["METHOD /path", ...] }. The swagger document then leaves those routes out,
+  // like a Control Center release that does not have them yet.
+  app.post("/__e2e/hide-routes", (req, res) => {
+    const { routes } = (req.body ?? {}) as { routes?: unknown };
+    if (!Array.isArray(routes) || !routes.every((route) => typeof route === "string")) {
+      res.status(400).json({ error: "routes required: an array of 'METHOD /path'" });
+      return;
+    }
+    for (const route of routes as string[]) state.hiddenRoutes.add(route);
+    res.status(204).end();
+  });
+
+  // ---- Swagger: anonymous, and outside /api/v1 so the auth middleware never sees it ----
+  app.get("/swagger/v1/swagger.json", (_req, res) => {
+    const hidden = new Set([...state.hiddenRoutes].map((line) => routeKey(...(line.split(" ", 2) as [string, string]))));
+    const served = Object.values(CONTROL_CENTER_ACTION_ROUTES)
+      .filter((route) => !hidden.has(routeKey(route.method, route.path)))
+      .map((route) => `${route.method} ${route.path}`);
+    res.json(swaggerFromRouteList(served));
   });
 
   // ---- V1 API: record, then authenticate like the Control Center auth middleware ----

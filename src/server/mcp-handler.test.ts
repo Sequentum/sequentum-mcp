@@ -18,8 +18,22 @@ vi.mock("../api/api-client.js", () => ({
 }));
 
 import { SequentumApiClient } from "../api/api-client.js";
-import { createSequentumMcpHandler, declaredExtensions, resolveTraceContext, traceContextFromMeta } from "./mcp-handler.js";
+import {
+  createSequentumMcpHandler,
+  declaredExtensions,
+  resolveTraceContext,
+  traceContextFromMeta,
+  type ServedSurface,
+} from "./mcp-handler.js";
 import { loadWorkflowSkills } from "./skills.js";
+import { ALL_TOOLS_SERVED, computeAvailability } from "./availability.js";
+import { routeKey } from "./cc-routes.js";
+import { TOOL_ROUTES } from "./tool-scopes.js";
+
+/** Every route any tool needs, as route keys: a Control Center that serves them all. */
+const TOOL_ROUTES_KEYS = new Set(
+  Object.values(TOOL_ROUTES).flatMap((routes) => routes.map((r) => routeKey(r.method, r.path)))
+);
 
 const skills = await loadWorkflowSkills();
 
@@ -967,5 +981,29 @@ describe("output schemas on the 2026-07-28 wire", () => {
     expect(body.result.isError).toBeFalsy();
     expect(body.result.structuredContent).toEqual([]);
     await handler.close();
+  });
+});
+
+describe("served surface", () => {
+  it("reads surface() on every request, so a swap changes the next tools/list", async () => {
+    const hideCreate = computeAvailability(
+      new Set([...TOOL_ROUTES_KEYS].filter((key) => key !== "POST /api/v1/spaces"))
+    );
+    expect(hideCreate.isToolServed("create_space")).toBe(false);
+    const hiddenSkills = await loadWorkflowSkills(undefined, undefined, undefined, hideCreate);
+
+    let current: ServedSurface = { availability: ALL_TOOLS_SERVED, skills };
+    const surface = vi.fn(() => current);
+    const handler = createSequentumMcpHandler("https://api.example.test", "9.9.9", skills, {
+      tasksEnabled: false,
+      surface,
+    });
+    const toolNames = async () =>
+      ((await call(handler, "tools/list")).result.tools as Array<{ name: string }>).map((t) => t.name);
+
+    expect(await toolNames()).toContain("create_space");
+    current = { availability: hideCreate, skills: hiddenSkills };
+    expect(await toolNames()).not.toContain("create_space");
+    expect(surface).toHaveBeenCalledTimes(2);
   });
 });

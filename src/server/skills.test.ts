@@ -6,10 +6,17 @@ import { SkillCatalogError } from "@modelcontextprotocol/server/ext/skills";
 import {
   loadWorkflowSkills,
   REFERENCE_SKILLS,
+  resolveToolConditionals,
+  SKILL_REQUIRED_TOOLS,
   SKILLS_ROOT,
   skillBody,
   type WorkflowSkills,
 } from "./skills.js";
+import { ALL_TOOLS_SERVED, computeAvailability } from "./availability.js";
+import { routeKey, routeKeysFromSwagger, swaggerFromRouteList } from "./cc-routes.js";
+import { TOOL_ROUTES } from "./tool-scopes.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { AGENT_BUILD_STATUS_BRANCHES, SPACE_RESOLUTION_STEPS, prompts } from "./prompts.js";
 import { tools } from "./tools.js";
 import {
@@ -95,6 +102,13 @@ describe("loadWorkflowSkills", () => {
     // skip the invalid one with a warning, so only a SkillCatalogError proves strict is on.
     const dir = fixture({ a: skillMd("a"), x: skillMd("y") });
     await expect(loadWorkflowSkills(dir, ["a"], ["x"])).rejects.toThrow(SkillCatalogError);
+  });
+
+  it("rejects a SKILL.md that is not valid UTF-8", async () => {
+    const dir = fixture({ a: skillMd("a") });
+    const path = join(dir, "a", "SKILL.md");
+    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from([0xff, 0x0a])]));
+    await expect(loadWorkflowSkills(dir, ["a"], [])).rejects.toThrow(SkillCatalogError);
   });
 });
 
@@ -410,5 +424,173 @@ describe("tool-description safety warnings", () => {
     const schedule = skillText("schedule-editing");
     expect(schedule).toContain("get_agent_schedule");
     expect(schedule).toContain("An update replaces the whole schedule");
+  });
+});
+
+describe("resolveToolConditionals", () => {
+  const served = (...names: string[]) => (name: string) => names.includes(name);
+  const text = [
+    "before",
+    "<!-- if-tool: create_space -->",
+    "   - create it",
+    "<!-- else -->",
+    "   - stop",
+    "<!-- end-if -->",
+    "after",
+    "",
+  ].join("\n");
+
+  it("keeps the if-branch when the tool is served", () => {
+    expect(resolveToolConditionals(text, served("create_space"))).toBe("before\n   - create it\nafter\n");
+  });
+
+  it("keeps the else-branch when the tool is not served", () => {
+    expect(resolveToolConditionals(text, served())).toBe("before\n   - stop\nafter\n");
+  });
+
+  it("drops the block when the tool is not served and there is no else", () => {
+    const noElse = "a\n<!-- if-tool: create_space -->\nb\n<!-- end-if -->\nc\n";
+    expect(resolveToolConditionals(noElse, served())).toBe("a\nc\n");
+    expect(resolveToolConditionals(noElse, served("create_space"))).toBe("a\nb\nc\n");
+  });
+
+  it("never leaves a marker in the output", () => {
+    for (const isServed of [served(), served("create_space")]) {
+      expect(resolveToolConditionals(text, isServed)).not.toContain("<!--");
+    }
+  });
+
+  it("leaves text without markers unchanged", () => {
+    expect(resolveToolConditionals("# T\r\nbody\r\n", served())).toBe("# T\r\nbody\r\n");
+  });
+
+  it.each([
+    ["a nested block", "<!-- if-tool: create_space -->\n<!-- if-tool: rename_space -->\n<!-- end-if -->\n<!-- end-if -->\n", /nested/i],
+    ["a missing end-if", "<!-- if-tool: create_space -->\nx\n", /end-if/],
+    ["a stray else", "x\n<!-- else -->\n", /else/],
+    ["a second else", "<!-- if-tool: create_space -->\n<!-- else -->\n<!-- else -->\n<!-- end-if -->\n", /else/],
+    ["a stray end-if", "x\n<!-- end-if -->\n", /end-if/],
+    ["an unknown tool", "<!-- if-tool: create_folder -->\nx\n<!-- end-if -->\n", /create_folder/],
+    ["a malformed marker", "<!-- if-tool create_space -->\nx\n<!-- end-if -->\n", /marker/i],
+    ["an indented if-tool marker", "   <!-- if-tool: create_space -->\nx\n<!-- end-if -->\n", /column 0/],
+    ["an indented else marker", "<!-- if-tool: create_space -->\nx\n  <!-- else -->\n<!-- end-if -->\n", /column 0/],
+    ["an indented end-if marker", "<!-- if-tool: create_space -->\nx\n\t<!-- end-if -->\n", /column 0/],
+    ["text after a marker", "<!-- if-tool: create_space --> \nx\n<!-- end-if -->\n", /column 0/],
+  ])("throws on %s", (_label, input, message) => {
+    expect(() => resolveToolConditionals(input, served("create_space"))).toThrow(message);
+  });
+});
+
+describe("skills under the prod Control Center's routes", () => {
+  const prodRoutes = JSON.parse(
+    readFileSync(new URL("../../tests/fixtures/control-center-routes/prod-2026-12-15.json", import.meta.url), "utf8"),
+  ) as string[];
+  const prod = computeAvailability(routeKeysFromSwagger(swaggerFromRouteList(prodRoutes)));
+  const FALLBACK = /no space by that name exists yet[^\n]*Control Center[^\n]*stop/;
+  const skillFolders = readdirSync(SKILLS_ROOT, { withFileTypes: true }).filter((e) => e.isDirectory());
+
+  let skills: WorkflowSkills;
+  beforeAll(async () => {
+    skills = await loadWorkflowSkills(SKILLS_ROOT, undefined, undefined, prod);
+  });
+
+  it("hides the skills that need a hidden tool", () => {
+    expect([...skills.hidden].sort()).toEqual(["organize-agents", "rename-agents"]);
+    const names = skills.catalog.entries.map((e) => e.frontmatter.name);
+    expect(names).not.toContain("organize-agents");
+    expect(names).not.toContain("rename-agents");
+    expect(names).toHaveLength(skillFolders.length - skills.hidden.size);
+    expect(skills.bodies.has("organize-agents")).toBe(false);
+    expect(skills.bodies.has("rename-agents")).toBe(false);
+  });
+
+  it("build-agent-from-prompt falls back to asking for an existing space instead of creating one", () => {
+    const body = skills.bodies.get("build-agent-from-prompt")!;
+    expect(body).not.toContain("create_space");
+    expect(body).toMatch(FALLBACK);
+    expect(body).not.toContain("<!--");
+  });
+
+  it("serves the resolved build-agent-from-prompt SKILL.md through the catalog", async () => {
+    const server = new McpServer({ name: "test", version: "0.0.0" });
+    skills.catalog.attach(server);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const result = await client.readResource({ uri: "skill://build-agent-from-prompt/SKILL.md" });
+      const served = (result.contents[0] as { text: string }).text;
+      expect(served).not.toContain("<!--");
+      expect(served).not.toContain("create_space");
+      expect(served).toMatch(FALLBACK);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
+  // A reference skill is always served, so it may name a tool only an old Control Center lacks,
+  // but not one that production lacks.
+  it("every tool a skill names is required by it or sits only in an if-tool block for it", () => {
+    for (const { name: folder } of skillFolders) {
+      const raw = readFileSync(join(SKILLS_ROOT, folder, "SKILL.md"), "utf8");
+      const checked = REFERENCE_SKILLS.includes(folder) ? [...prod.hiddenTools.keys()] : tools.map((t) => t.name);
+      for (const tool of checked) {
+        if (SKILL_REQUIRED_TOOLS[folder]?.includes(tool)) continue;
+        // Remove both branches of this tool's own blocks; what is left must not name it.
+        const outside = raw.replace(
+          new RegExp(`^<!-- if-tool: ${tool} -->$[\\s\\S]*?^<!-- end-if -->$`, "gm"),
+          "",
+        );
+        expect(outside, `${folder} names ${tool} outside an if-tool block`).not.toMatch(new RegExp(`\\b${tool}\\b`));
+      }
+    }
+  });
+});
+
+describe("skills with every tool served", () => {
+  it("serves every skill, hides none, and keeps the create_space branch", async () => {
+    const skills = await loadWorkflowSkills(SKILLS_ROOT, undefined, undefined, ALL_TOOLS_SERVED);
+    expect(skills.hidden.size).toBe(0);
+    const folders = readdirSync(SKILLS_ROOT, { withFileTypes: true }).filter((e) => e.isDirectory());
+    expect(skills.catalog.entries).toHaveLength(folders.length);
+    for (const name of ["organize-agents", "build-agent-from-prompt"]) {
+      const body = skills.bodies.get(name)!;
+      expect(body, name).toContain(SPACE_RESOLUTION_STEPS);
+      expect(body, name).not.toContain("<!--");
+      expect(body, name).not.toMatch(/no space by that name exists yet/);
+    }
+  });
+});
+
+describe("SKILL_REQUIRED_TOOLS", () => {
+  it("names only prompt skills and registered tools", () => {
+    const toolNames = new Set(tools.map((t) => t.name));
+    const skillNames = new Set(prompts.map((p) => p.name));
+    for (const [skill, required] of Object.entries(SKILL_REQUIRED_TOOLS)) {
+      expect(skillNames.has(skill), skill).toBe(true);
+      for (const tool of required) expect(toolNames.has(tool), tool).toBe(true);
+    }
+  });
+
+  it("hides a skill and its prompt's body when any tool it needs is hidden", async () => {
+    const hidden = "GET /api/v1/analytics/agents/{}/latest-failure";
+    const keys = Object.values(TOOL_ROUTES).flatMap((routes) => routes.map((r) => routeKey(r.method, r.path)));
+    const older = computeAvailability(new Set(keys.filter((key) => key !== hidden)));
+    expect([...older.hiddenTools.keys()]).toEqual(["get_latest_failure"]);
+    const skills = await loadWorkflowSkills(SKILLS_ROOT, undefined, undefined, older);
+    expect([...skills.hidden].sort()).toEqual(["debug-agent", "space-overview"]);
+    expect(skills.bodies.has("debug-agent")).toBe(false);
+  });
+
+  it("never hides a skill another skill links to", async () => {
+    const nothing = computeAvailability(new Set());
+    const { hidden } = await loadWorkflowSkills(SKILLS_ROOT, undefined, undefined, nothing);
+    for (const { name: folder } of readdirSync(SKILLS_ROOT, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+      const raw = readFileSync(join(SKILLS_ROOT, folder, "SKILL.md"), "utf8");
+      for (const [, linked] of raw.matchAll(/skill:\/\/([a-z-]+)/g)) {
+        expect(hidden.has(linked!), `${folder} links to ${linked}`).toBe(false);
+      }
+    }
   });
 });
