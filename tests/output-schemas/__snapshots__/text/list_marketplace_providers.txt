@@ -1,0 +1,36 @@
+[
+  {
+    "slug": "example-auctions",
+    "name": "Example Auctions",
+    "domain": "auctions.example.com",
+    "category": "Automotive",
+    "description": "Invented car auctions",
+    "priceMinCents": 1,
+    "priceMaxCents": 1,
+    "capabilities": [
+      {
+        "key": "cars/auction",
+        "name": "Car auction",
+        "priceCents": 1,
+        "release": "example-auctions/cars/auction@r1"
+      }
+    ]
+  },
+  {
+    "slug": "example-parts",
+    "name": "Example Auctions",
+    "domain": null,
+    "category": "Automotive",
+    "description": null,
+    "priceMinCents": 1,
+    "priceMaxCents": 1,
+    "capabilities": [
+      {
+        "key": "cars/auction",
+        "name": "Car auction",
+        "priceCents": 1,
+        "release": "example-auctions/cars/auction@r1"
+      }
+    ]
+  }
+]

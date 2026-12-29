@@ -1,0 +1,12 @@
+[
+  {
+    "provider": "example-auctions",
+    "providerName": "Example Auctions",
+    "capability": "cars/auction",
+    "capabilityName": "Car auction",
+    "category": "Automotive",
+    "priceCents": 1,
+    "score": 3.5,
+    "release": "example-auctions/cars/auction@r1"
+  }
+]

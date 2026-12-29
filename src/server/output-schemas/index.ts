@@ -8,6 +8,7 @@ import type { JsonSchema } from "./helpers.js";
 import { agentOutputSchemas } from "./agents.js";
 import { billingOutputSchemas } from "./billing.js";
 import { buildOutputSchemas } from "./builds.js";
+import { marketplaceOutputSchemas } from "./marketplace.js";
 import { runOutputSchemas } from "./runs.js";
 import { spaceOutputSchemas } from "./spaces.js";
 import { scheduleOutputSchemas } from "./schedules.js";
@@ -16,6 +17,7 @@ export const outputSchemas: Record<string, JsonSchema> = {
   ...agentOutputSchemas,
   ...billingOutputSchemas,
   ...buildOutputSchemas,
+  ...marketplaceOutputSchemas,
   ...runOutputSchemas,
   ...spaceOutputSchemas,
   ...scheduleOutputSchemas,

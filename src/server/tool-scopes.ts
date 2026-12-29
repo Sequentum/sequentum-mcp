@@ -81,6 +81,13 @@ const CONTROL_CENTER_ACTION_SCOPES = {
   "ApiBillingController.GetAgentsUsage": "billing:read",
   "ApiBillingController.GetAgentCostBreakdown": "billing:read",
   "ApiBillingController.GetAgentRuns": "billing:read",
+
+  // ApiMarketplaceController -- class default agents:read; starting a call starts a run
+  "ApiMarketplaceController.Search": "agents:read",
+  "ApiMarketplaceController.Providers": "agents:read",
+  "ApiMarketplaceController.Provider": "agents:read",
+  "ApiMarketplaceController.Run": "agents:write",
+  "ApiMarketplaceController.Call": "agents:read",
 } as const;
 
 export type ControlCenterAction = keyof typeof CONTROL_CENTER_ACTION_SCOPES;
@@ -143,6 +150,13 @@ export const CONTROL_CENTER_ACTION_ROUTES: Readonly<Record<ControlCenterAction, 
   "ApiBillingController.GetAgentsUsage": { method: "GET", path: "/api/v1/billing/agents" },
   "ApiBillingController.GetAgentCostBreakdown": { method: "GET", path: "/api/v1/billing/agents/{agentId}" },
   "ApiBillingController.GetAgentRuns": { method: "GET", path: "/api/v1/billing/agents/{agentId}/runs" },
+
+  // ApiMarketplaceController -- in the swagger only where the Marketplace is switched on
+  "ApiMarketplaceController.Search": { method: "GET", path: "/api/v1/marketplace/search" },
+  "ApiMarketplaceController.Providers": { method: "GET", path: "/api/v1/marketplace/providers" },
+  "ApiMarketplaceController.Provider": { method: "GET", path: "/api/v1/marketplace/providers/{provider}" },
+  "ApiMarketplaceController.Run": { method: "POST", path: "/api/v1/marketplace/run" },
+  "ApiMarketplaceController.Call": { method: "GET", path: "/api/v1/marketplace/calls/{id}" },
 };
 
 /** Tool name → the Control Center actions its handler calls (see src/api/api-client.ts). */
@@ -195,6 +209,11 @@ const TOOL_ACTIONS: Readonly<Record<string, readonly ControlCenterAction[]>> = {
   start_agent_build: ["ApiAgentBuilderController.StartSession", "ApiAgentBuilderController.GetStatus"],
   get_agent_build_status: ["ApiAgentBuilderController.GetStatus"],
   stop_agent_build: ["ApiAgentBuilderController.StopSession"],
+  search_marketplace: ["ApiMarketplaceController.Search"],
+  list_marketplace_providers: ["ApiMarketplaceController.Providers"],
+  get_marketplace_provider: ["ApiMarketplaceController.Provider"],
+  run_marketplace_capability: ["ApiMarketplaceController.Run"],
+  get_marketplace_call: ["ApiMarketplaceController.Call"],
 };
 
 /** Resource URI or URI template → the Control Center actions `readResource` calls for it. */

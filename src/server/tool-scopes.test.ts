@@ -23,6 +23,10 @@ const EXPECTED_TOOL_SCOPES: Record<string, readonly string[]> = {
     "list_agent_schedules",
     "get_agent_schedule",
     "get_agent_build_status",
+    "search_marketplace",
+    "list_marketplace_providers",
+    "get_marketplace_provider",
+    "get_marketplace_call",
   ]),
   ...forEach("agents:write", [
     "start_agent",
@@ -37,6 +41,7 @@ const EXPECTED_TOOL_SCOPES: Record<string, readonly string[]> = {
     "disable_agent_schedule",
     "stop_agent_build",
     "rename_agent",
+    "run_marketplace_capability",
   ]),
   ...forEach("runs:read", [
     "get_agent_runs",

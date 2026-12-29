@@ -586,9 +586,14 @@ describe("the Control Center routes on the served surface", () => {
     expect(body.controlCenterRoutes.hiddenTools.create_space).toEqual(["POST /api/v1/spaces"]);
     expect(Object.keys(body.controlCenterRoutes.hiddenTools).sort()).toEqual([
       "create_space",
+      "get_marketplace_call",
+      "get_marketplace_provider",
+      "list_marketplace_providers",
       "move_agents_to_space",
       "rename_agent",
       "rename_space",
+      "run_marketplace_capability",
+      "search_marketplace",
     ]);
     expect(body.controlCenterRoutes.hiddenSkills).toEqual(["organize-agents", "rename-agents"]);
   });

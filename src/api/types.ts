@@ -857,6 +857,97 @@ export interface AgentBuildSample {
   screenshotPath?: string | null;
 }
 
+// ==========================================
+// Marketplace
+// ==========================================
+
+/** One hit of GET /marketplace/search, best first. */
+export interface MarketplaceSearchHit {
+  /** The provider's key. */
+  provider: string;
+  providerName: string;
+  /** The capability's key, for example `cars/auction`. */
+  capability: string;
+  capabilityName: string;
+  category: string;
+  priceCents: number;
+  score: number;
+  /** The published release that serves calls, as provider/capability@rN. */
+  release?: string | null;
+}
+
+/** One typed input of a Marketplace capability. */
+export interface MarketplaceInput {
+  name: string;
+  /** string, integer, number or boolean. */
+  type: string;
+  required: boolean;
+  description?: string | null;
+  example?: string | null;
+  default?: string | null;
+}
+
+export interface MarketplaceCapability {
+  key: string;
+  name: string;
+  description?: string | null;
+  priceCents: number;
+  inputs: MarketplaceInput[];
+  sampleResponse?: unknown;
+  status: string;
+  release?: string | null;
+  /** The release's output tables, with each column's type and required flag. */
+  output?: unknown;
+}
+
+export interface MarketplaceProvider {
+  /** The provider's key. */
+  slug: string;
+  name: string;
+  domain?: string | null;
+  category: string;
+  categories: string[];
+  description?: string | null;
+  isOfficial: boolean;
+  status: string;
+  priceMinCents: number;
+  priceMaxCents: number;
+  created: string;
+  capabilities: MarketplaceCapability[];
+  logoUrl?: string | null;
+}
+
+/** A Marketplace call, from POST /marketplace/run and GET /marketplace/calls/{id}. */
+export interface MarketplaceCall {
+  id: string;
+  provider: string;
+  capability: string;
+  options?: unknown;
+  priceCents: number;
+  /** Running, Succeeded, Failed or TimedOut. A run that fails is still an HTTP 200. */
+  status: string;
+  /** The rows of a one-table result, or the tables of a result with several. */
+  data?: unknown;
+  rowsReturned?: number | null;
+  error?: string | null;
+  created: string;
+  completed?: string | null;
+  /** What the caller paid: the price for a call that returned rows, otherwise 0. */
+  chargedCents: number;
+  release?: string | null;
+  /** True when the release that served the call was withdrawn later. Older Control Centers do not send it. */
+  releaseWithdrawn?: boolean;
+}
+
+export interface MarketplaceRunRequest {
+  provider: string;
+  capability: string;
+  /** The capability's inputs by name. */
+  inputs?: Record<string, unknown>;
+  /** Seconds after which the run itself is stopped, 5 to 300 (the API's default is 60). */
+  timeout?: number;
+}
+
 /** GET /agent-builder/{sessionId}/screenshot: the sample page's screenshot. */
 export interface AgentBuildScreenshot {
   contentType: string;
