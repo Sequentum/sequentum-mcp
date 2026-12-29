@@ -7,6 +7,7 @@ For readers of this source and for the team that runs `mcp.sequentum.com`. There
 - [TRUST_PROXY and rate-limit evasion](#trust_proxy-and-rate-limit-evasion)
 - [CORS origin allowlist](#cors-origin-allowlist)
 - [MCP Tasks](#mcp-tasks)
+- [Scope checks](#scope-checks)
 - [Reading the auth logs](#reading-the-auth-logs)
 
 ## HTTP mode configuration
@@ -99,6 +100,12 @@ These origins are **appended** to the defaults — Claude, ChatGPT, and Sequentu
 - **Not offered:** `tasks/list`, `tasks/update` and task notifications.
 - **Off by default.** Set `MCP_TASKS_ENABLED=true` (the exact string `true`) to turn it on, and only against a Control Center that serves `/api/v1/agent-builder/tasks`. While it is on, a legacy `initialize` also lists the extension and legacy `tasks/get` and `tasks/cancel` requests are answered, but a legacy `tools/call` never creates a task.
 - **Check a deployment's setting** with `GET /health`, which reports `"tasks": true` or `false`. The startup log line also says `tasks=enabled` or `tasks=disabled`.
+
+## Scope checks
+
+The server checks each tool's and resource's scopes before dispatch for user tokens and for
+tokens issued to an agent registered through the Control Center. Client-credentials tokens are
+exempt, as they are on the Control Center itself.
 
 ## Reading the auth logs
 
