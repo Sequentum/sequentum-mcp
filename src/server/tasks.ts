@@ -189,7 +189,7 @@ function assertValidTaskId(taskId: string): void {
 
 /**
  * Answers a 2026-07-28 request that did not declare the Tasks extension with -32021, as
- * SEP-2663 requires. A legacy request carries no envelope and is still answered (see the README).
+ * SEP-2663 requires. A legacy request carries no envelope and is still answered (see docs/operating.md).
  */
 function assertTasksDeclared(envelope: Record<string, unknown> | undefined): void {
   if (envelope?.[PROTOCOL_VERSION_META_KEY] === TASKS_PROTOCOL_VERSION && !clientDeclaresTasks(envelope)) {

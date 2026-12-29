@@ -232,7 +232,7 @@ browser.</p>
 <li><a href="https://docs.sequentum.com/mcp/overview">MCP overview<span class="desc">What the server does and where it fits in a pipeline</span></a></li>
 <li><a href="https://docs.sequentum.com/mcp/connect">Connect a client<span class="desc">Set up Claude, ChatGPT, Cursor, n8n or the Claude API</span></a></li>
 <li><a href="https://dashboard.sequentum.com">Sequentum Dashboard<span class="desc">Manage agents, runs and schedules</span></a></li>
-<li><a href="https://github.com/Sequentum/sequentum-mcp">Source on GitHub<span class="desc">Changelog, tool reference and issues</span></a></li>
+<li><a href="https://github.com/Sequentum/sequentum-mcp">Source on GitHub<span class="desc">Changelog and issues</span></a></li>
 </ul>
 <footer>Sequentum &middot; <a href="https://www.sequentum.com/cloud">sequentum.com</a></footer>
 </body>
