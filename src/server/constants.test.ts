@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   parseListCacheTtlMs,
   parseRateLimitMax,
@@ -95,5 +95,31 @@ describe("parseRateLimitMax", () => {
 
   it("rejects fully non-numeric values", () => {
     expect(() => parseRateLimitMax("abc")).toThrow(RangeError);
+  });
+});
+
+describe("MARKETPLACE_RUN_HOLD_MS", () => {
+  /** Imports constants.js afresh with MARKETPLACE_RUN_HOLD_MS set to `raw` (undefined unsets it); the constant is read once at module load. */
+  const load = async (raw: string | undefined) => {
+    vi.stubEnv("MARKETPLACE_RUN_HOLD_MS", raw);
+    vi.resetModules();
+    return await import("./constants.js");
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("defaults to 45000 when unset", async () => {
+    expect((await load(undefined)).MARKETPLACE_RUN_HOLD_MS).toBe(45_000);
+  });
+
+  it("honours an override", async () => {
+    expect((await load("1000")).MARKETPLACE_RUN_HOLD_MS).toBe(1000);
+  });
+
+  it("refuses to load with a value that is not a non-negative integer", async () => {
+    await expect(load("45s")).rejects.toThrow(/MARKETPLACE_RUN_HOLD_MS/);
   });
 });

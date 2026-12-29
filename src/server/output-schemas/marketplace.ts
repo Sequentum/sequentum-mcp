@@ -39,6 +39,10 @@ const input = obj(
   { optional: ["description", "example", "default"] }
 );
 
+/**
+ * Output schema of each Marketplace tool, by tool name. A run and a later read of it share the call
+ * shape, so a client reads the result the same way whether the run ended within the response or not.
+ */
 export const marketplaceOutputSchemas: Record<string, JsonSchema> = {
   search_marketplace: arrayOf(
     obj(

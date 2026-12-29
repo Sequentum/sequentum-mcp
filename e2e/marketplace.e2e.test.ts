@@ -24,6 +24,7 @@ interface RunResult {
   call?: Call;
 }
 
+/** The text blocks of a tool result, joined. */
 const textOf = (result: { content?: unknown }) =>
   ((result.content as Array<{ text?: string }> | undefined) ?? []).map((c) => c.text ?? "").join("\n");
 
@@ -40,6 +41,7 @@ describe.each(ERAS)("the Marketplace on %s", (era) => {
     await fakeCc.reset();
   });
 
+  /** Calls run_marketplace_capability for the invented provider. */
   const run = (capability: string, args: Record<string, unknown> = {}) =>
     client.callTool({ name: "run_marketplace_capability", arguments: { provider: "example-auctions", capability, ...args } });
 
@@ -50,6 +52,7 @@ describe.each(ERAS)("the Marketplace on %s", (era) => {
     return result.structuredContent as RunResult;
   }
 
+  /** Reads a call with get_marketplace_call, failing on a tool error. */
   async function getCall(callId: string, args: Record<string, unknown> = {}): Promise<Call> {
     const result = await client.callTool({ name: "get_marketplace_call", arguments: { callId, ...args } });
     expect(result.isError, textOf(result)).toBeFalsy();

@@ -45,6 +45,7 @@ afterEach(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
+/** The signal and time limit a run is sent with in these tests. */
 const runOptions = () => ({ signal: new AbortController().signal, timeoutMs: 5_000 });
 
 describe("Marketplace reads", () => {
@@ -53,6 +54,11 @@ describe("Marketplace reads", () => {
     expect(seen.map((r) => `${r.method} ${r.url}`)).toEqual([
       "GET /api/v1/marketplace/search?q=boats+%26+parts%3F&limit=5",
     ]);
+  });
+
+  it("leaves the limit out of a search that gives none", async () => {
+    await client.searchMarketplace("cars");
+    expect(seen.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /api/v1/marketplace/search?q=cars"]);
   });
 
   it("lists the providers", async () => {
@@ -116,6 +122,18 @@ describe("runMarketplaceCapability", () => {
         timeoutMs: 5_000,
       })
     ).rejects.toThrow();
+    expect(seen).toHaveLength(1);
+  });
+
+  it("gives up after timeoutMs, without a second request", async () => {
+    // Never answers; afterEach closes the connection.
+    answer = () => {};
+    await expect(
+      client.runMarketplaceCapability({ provider: "p", capability: "c" }, "k-1", {
+        signal: new AbortController().signal,
+        timeoutMs: 500,
+      })
+    ).rejects.toThrow("Request timeout after 500ms: /api/v1/marketplace/run");
     expect(seen).toHaveLength(1);
   });
 });

@@ -10,21 +10,27 @@ import { validateNumber, validateString } from "../../utils/validation.js";
 import { ApiRequestError, AuthenticationError, type MarketplaceCall } from "../../api/types.js";
 
 /** Rows per table a result carries unless the caller asks for more: a result can hold up to 1 MB. */
-export const DEFAULT_MAX_ROWS = 100;
+const DEFAULT_MAX_ROWS = 100;
 const MAX_MAX_ROWS = 1000;
 /** Rows of a capability's sample response shown with the provider. */
 const SAMPLE_ROWS = 3;
 /** Longest provider key, capability key or call id accepted. */
 const MAX_KEY_LENGTH = 255;
 
+/** A non-null, non-array object: what has named values to read. */
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** Several tables as the Control Center sends them: [{ "A": [...] }, { "B": [...] }]. A wrapper is not a row. */
+/**
+ * Several tables as the Control Center sends them: [{ "A": [...] }, { "B": [...] }]. A wrapper is not a row.
+ * Tables have distinct names, so a repeated key means rows of one table whose only column holds arrays.
+ * A single such row looks like one table and is read as one.
+ */
 function isTableList(data: unknown[]): data is Array<Record<string, unknown[]>> {
   return (
     data.length > 0 &&
-    data.every((item) => isObject(item) && Object.keys(item).length === 1 && Array.isArray(Object.values(item)[0]))
+    data.every((item) => isObject(item) && Object.keys(item).length === 1 && Array.isArray(Object.values(item)[0])) &&
+    new Set(data.map((item) => Object.keys(item as object)[0])).size === data.length
   );
 }
 
@@ -35,10 +41,12 @@ function isTableList(data: unknown[]): data is Array<Record<string, unknown[]>> 
 export function pageRows(data: unknown, offset: number, maxRows: number): { data: unknown; nextRowOffset?: number } {
   const end = offset + maxRows;
   let more = false;
+  /** The rows of one page of a table, noting whether more remain. */
   const page = (rows: unknown[]) => {
     if (rows.length > end) more = true;
     return rows.slice(offset, end);
   };
+  /** Pages every array value and keeps the other values. */
   const pageTables = (tables: Record<string, unknown>) =>
     Object.fromEntries(Object.entries(tables).map(([key, value]) => [key, Array.isArray(value) ? page(value) : value]));
 
@@ -49,7 +57,7 @@ export function pageRows(data: unknown, offset: number, maxRows: number): { data
 }
 
 /** A call as the tools return it: one page of its rows, and where the next page starts. */
-export function callResult(call: MarketplaceCall, offset: number, maxRows: number): MarketplaceCall & { nextRowOffset?: number } {
+function callResult(call: MarketplaceCall, offset: number, maxRows: number): MarketplaceCall & { nextRowOffset?: number } {
   return { ...call, ...pageRows(call.data, offset, maxRows) };
 }
 
@@ -58,6 +66,7 @@ function requiredText(args: Record<string, unknown>, field: string, maxLength?: 
   return validateString(args, field, { required: true, trim: true, minLength: 1, maxLength })!;
 }
 
+/** Finds capabilities by what the caller is looking for, 20 hits unless a limit is given. */
 const search_marketplace: ToolHandler = async (args, { apiClient }) => {
   const query = requiredText(args, "query");
   const limit = validateNumber(args, "limit", { required: false, min: 1, max: 100, integer: true });
@@ -86,6 +95,7 @@ const list_marketplace_providers: ToolHandler = async (_args, { apiClient }) => 
   );
 };
 
+/** One provider with each capability's inputs and price, a short sample and no logo. */
 const get_marketplace_provider: ToolHandler = async (args, { apiClient }) => {
   const { logoUrl: _logoUrl, ...provider } = await apiClient.getMarketplaceProvider(
     requiredText(args, "provider", MAX_KEY_LENGTH)
@@ -192,6 +202,7 @@ const run_marketplace_capability: ToolHandler = async (args, { apiClient, signal
   return structuredResult({ done, idempotencyKey, message, call: result });
 };
 
+/** Reads a run by its call id, one page of rows at a time. */
 const get_marketplace_call: ToolHandler = async (args, { apiClient }) => {
   const callId = requiredText(args, "callId", MAX_KEY_LENGTH);
   const rowOffset = validateNumber(args, "rowOffset", { required: false, min: 0, integer: true }) ?? 0;
@@ -200,6 +211,7 @@ const get_marketplace_call: ToolHandler = async (args, { apiClient }) => {
   return structuredResult(callResult(await apiClient.getMarketplaceCall(callId), rowOffset, maxRows));
 };
 
+/** The Marketplace tools' handlers by tool name. */
 export const marketplaceToolHandlers: Record<string, ToolHandler> = {
   search_marketplace,
   list_marketplace_providers,

@@ -47,6 +47,7 @@ const CAPABILITIES: Record<string, Behaviour> = {
   },
 };
 
+/** A refusal in the Control Center's 400 body, so tests see its message and error code reach the client. */
 function badRequest(res: Response, message: string, errorCode?: string): void {
   res.status(400).json({ statusCode: 400, statusDescription: "BadRequest", message, errorCode });
 }
@@ -56,6 +57,10 @@ function notFound(res: Response): void {
   res.status(404).json({ type: "https://tools.ietf.org/html/rfc9110#section-15.5.5", title: "Not Found", status: 404 });
 }
 
+/**
+ * Serves the Marketplace routes on the fake. Calls are kept in `state`, so a repeated key and a later
+ * read find the run an earlier request started.
+ */
 export function registerMarketplaceRoutes(app: Express, state: FakeState): void {
   const provider = marketplaceProvider();
 

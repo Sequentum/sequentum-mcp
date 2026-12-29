@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SequentumApiClient } from "../../api/api-client.js";
-import { ApiRequestError } from "../../api/types.js";
+import { ApiRequestError, AuthenticationError } from "../../api/types.js";
 import { MARKETPLACE_RUN_HOLD_MS } from "../constants.js";
 import { marketplaceCall, marketplaceProvider } from "../../../tests/output-schemas/fixtures.js";
 import { marketplaceToolHandlers, pageRows } from "./marketplace.js";
 import type { ToolDeps } from "./types.js";
 
+/** Tool dependencies around a stand-in API client. */
 function depsWith(api: Record<string, ReturnType<typeof vi.fn>>, signal = new AbortController().signal): ToolDeps {
   return {
     apiClient: api as unknown as SequentumApiClient,
@@ -37,6 +38,11 @@ describe("pageRows", () => {
     expect(pageRows(data, 100, 100)).toEqual({ data: [{ Lots: rows(150).slice(100) }, { Offers: [] }] });
   });
 
+  it("pages the rows, not the arrays, of a one-column result whose column holds arrays", () => {
+    const data = Array.from({ length: 250 }, (_, n) => ({ tags: [n] }));
+    expect(pageRows(data, 0, 100)).toEqual({ data: data.slice(0, 100), nextRowOffset: 100 });
+  });
+
   it("pages each array of an object and keeps its other values", () => {
     expect(pageRows({ Lots: rows(3), total: 3 }, 0, 2)).toEqual({ data: { Lots: rows(2), total: 3 }, nextRowOffset: 2 });
   });
@@ -55,6 +61,12 @@ describe("search_marketplace", () => {
     const result = await search({ query: "car auctions" }, depsWith({ searchMarketplace }));
     expect(searchMarketplace).toHaveBeenCalledWith("car auctions", 20);
     expect(result.structuredContent).toEqual(hits);
+  });
+
+  it("passes a given limit and the trimmed query to the API", async () => {
+    const searchMarketplace = vi.fn().mockResolvedValue([]);
+    await search({ query: "  car auctions ", limit: 5 }, depsWith({ searchMarketplace }));
+    expect(searchMarketplace).toHaveBeenCalledWith("car auctions", 5);
   });
 
   it.each([{}, { query: "   " }, { query: "cars", limit: 0 }, { query: "cars", limit: 101 }])(
@@ -106,6 +118,12 @@ describe("get_marketplace_provider", () => {
     await expect(get({ provider: " " }, depsWith({ getMarketplaceProvider }))).rejects.toThrow();
     expect(getMarketplaceProvider).not.toHaveBeenCalled();
   });
+
+  it("rejects a provider key over 255 characters before calling the API", async () => {
+    const getMarketplaceProvider = vi.fn();
+    await expect(get({ provider: "p".repeat(256) }, depsWith({ getMarketplaceProvider }))).rejects.toThrow(/at most 255/);
+    expect(getMarketplaceProvider).not.toHaveBeenCalled();
+  });
 });
 
 describe("get_marketplace_call", () => {
@@ -126,7 +144,14 @@ describe("get_marketplace_call", () => {
     expect(result.structuredContent).not.toHaveProperty("nextRowOffset");
   });
 
-  it.each([{}, { callId: " " }, { callId: "c1", maxRows: 1001 }, { callId: "c1", maxRows: 0 }, { callId: "c1", rowOffset: -1 }])(
+  it.each([
+    {},
+    { callId: " " },
+    { callId: "c".repeat(256) },
+    { callId: "c1", maxRows: 1001 },
+    { callId: "c1", maxRows: 0 },
+    { callId: "c1", rowOffset: -1 },
+  ])(
     "rejects %j before calling the API",
     async (args) => {
       const getMarketplaceCall = vi.fn();
@@ -182,10 +207,18 @@ describe("run_marketplace_capability", () => {
     ["a timeout over 300", { ...ARGS, timeout: 301 }],
     ["no provider", { capability: "cars/auction" }],
     ["no capability", { provider: "example-auctions" }],
+    ["a provider over 255 characters", { ...ARGS, provider: "p".repeat(256) }],
+    ["a capability over 255 characters", { ...ARGS, capability: "c".repeat(256) }],
   ])("rejects %s before calling the API", async (_name, args) => {
     const runMarketplaceCapability = vi.fn();
     await expect(run(args, depsWith({ runMarketplaceCapability }))).rejects.toThrow();
     expect(runMarketplaceCapability).not.toHaveBeenCalled();
+  });
+
+  it("treats null inputs as none given", async () => {
+    const runMarketplaceCapability = vi.fn().mockResolvedValue(marketplaceCall());
+    await run({ ...ARGS, inputs: null }, depsWith({ runMarketplaceCapability }));
+    expect((runMarketplaceCapability.mock.calls[0][0] as { inputs?: unknown }).inputs).toBeUndefined();
   });
 
   it("returns the first 100 rows and says how to read the rest", async () => {
@@ -226,6 +259,7 @@ describe("run_marketplace_capability", () => {
     ["a followed redirect", { redirectUrl: "https://example.com/" }],
     ["nothing", undefined],
     ["a call without its id", { status: "Succeeded" }],
+    ["a call without its status", { id: "c1" }],
   ])("gives the key when the answer is %s instead of a call", async (_name, answer) => {
     const runMarketplaceCapability = vi.fn().mockResolvedValue(answer);
     const error = await run({ ...ARGS, idempotencyKey: "k-1" }, depsWith({ runMarketplaceCapability })).catch((e: unknown) => e);
@@ -233,11 +267,20 @@ describe("run_marketplace_capability", () => {
     expect(noteOf(error)).toContain('again with idempotencyKey "k-1" and the same provider, capability and inputs');
   });
 
+  it("gives the key when the API rejects with something that is not an Error", async () => {
+    const runMarketplaceCapability = vi.fn().mockRejectedValue("connection reset");
+    const error = await run({ ...ARGS, idempotencyKey: "k-1" }, depsWith({ runMarketplaceCapability })).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("connection reset");
+    expect(noteOf(error)).toContain('idempotencyKey "k-1"');
+  });
+
   it.each([
     ["an invalid input", apiError(400, "'lot' is required.")],
     ["a capability with no release", apiError(400, "This capability has no published release right now.", "release_unavailable")],
     ["a missing scope", apiError(403, "Forbidden", "insufficient_scope")],
     ["a rate limit", apiError(429, "Too many requests")],
+    ["a missing credential", new AuthenticationError()],
   ])("passes %s through without a note: nothing started", async (_name, failure) => {
     const runMarketplaceCapability = vi.fn().mockRejectedValue(failure);
     const error = await run(ARGS, depsWith({ runMarketplaceCapability })).catch((e: unknown) => e);
@@ -286,12 +329,27 @@ describe("run_marketplace_capability", () => {
       expect(second.structuredContent).toMatchObject({ done: true, idempotencyKey });
     });
 
+    it("reports a server error that arrives as the hold ends as an error with the key, not as still running", async () => {
+      const runMarketplaceCapability = vi.fn((_request: unknown, _key: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(apiError(503, "busy")), { once: true });
+        })
+      );
+      const pending = run({ ...ARGS, idempotencyKey: "k-1" }, depsWith({ runMarketplaceCapability })).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(MARKETPLACE_RUN_HOLD_MS);
+      const error = await pending;
+      expect(error).toBeInstanceOf(ApiRequestError);
+      expect((error as ApiRequestError).statusCode).toBe(503);
+      expect(noteOf(error)).toContain('idempotencyKey "k-1"');
+    });
+
     it("does not report a call the client cancelled as still running", async () => {
       const client = new AbortController();
-      const pending = run(ARGS, depsWith({ runMarketplaceCapability: unfinished() }, client.signal));
-      const rejected = expect(pending).rejects.toThrow("client went away");
+      const pending = run(ARGS, depsWith({ runMarketplaceCapability: unfinished() }, client.signal)).catch((e: unknown) => e);
       client.abort(new Error("client went away"));
-      await rejected;
+      const error = await pending;
+      expect(error).toBe(client.signal.reason);
+      expect(noteOf(error)).toBeUndefined();
     });
   });
 });

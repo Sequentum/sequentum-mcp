@@ -13,6 +13,7 @@ The [Sequentum MCP Server](https://mcp.sequentum.com) connects your AI coding as
 - **Schedule management**: Create and manage automated schedules using cron expressions.
 - **Analytics & diagnostics**: Get run statistics, error analysis, and suggested fixes for failures.
 - **Space organization**: Manage agent workspaces and run batch operations across spaces.
+- **Marketplace**: Find and run ready-made data products that Sequentum maintains. A successful run that returns rows is charged to your organization. Available where the Control Center has the Marketplace switched on.
 
 ## Disclaimers
 

@@ -1768,6 +1768,7 @@ When a server error or a lost connection leaves it unknown whether the run start
 
 - `call.status` is `Running`, `Succeeded`, `Failed` or `TimedOut`. A failed or timed-out run is a normal result with `done: true` and the reason in `call.error`.
 - `call.data` holds the first 100 rows of each table. When more remain, `call.nextRowOffset` is present and `message` says how to read them.
+- `call.releaseWithdrawn` is `true` when the release that served the call was withdrawn after the call was accepted. Older Control Centers do not send it.
 - An invalid input, an unknown capability, no credits left and a capability with no published release are errors with the Control Center's message. Nothing runs and nothing is charged.
 
 #### Example
