@@ -54,7 +54,7 @@ describe("createControlCenterRoutesSource", () => {
     const source = make(vi.fn().mockImplementation(() => Promise.resolve(json(prodDoc))));
     await source.refresh();
     expect(source.status()).toEqual({ status: "ok", checkedAt: new Date(clock).toISOString() });
-    expect(source.availability().hiddenTools.size).toBe(4);
+    expect(source.availability().hiddenTools.size).toBe(9);
     expect(logs.some((l) => l.includes("unreadable"))).toBe(false);
   });
 
@@ -145,8 +145,8 @@ describe("createControlCenterRoutesSource", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     const [next] = onChange.mock.calls[0] as [Availability];
     expect(next).toBe(source.availability());
-    expect(next.hiddenTools.size).toBe(0);
-    expect(logs.some((l) => l.startsWith("[cc-routes] hidden tools changed: none"))).toBe(true);
+    expect(next.hiddenTools.size).toBe(5);
+    expect(logs.some((l) => l.startsWith("[cc-routes] hidden tools changed: get_marketplace_call"))).toBe(true);
     source.stop();
   });
 
@@ -209,7 +209,7 @@ describe("createControlCenterRoutesSource", () => {
     });
     await source.refresh();
     expect(source.status().status).toBe("ok");
-    expect(source.availability().hiddenTools.size).toBe(4);
+    expect(source.availability().hiddenTools.size).toBe(9);
     expect(logs).toContain("[cc-routes] change listener failed: listener broke");
     expect(logs.some((l) => l.includes("unreadable"))).toBe(false);
     source.stop();

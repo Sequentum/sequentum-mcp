@@ -300,7 +300,7 @@ describe("tool annotations", () => {
 
   it("every read-only tool has idempotentHint: true", () => {
     const readOnlyTools = tools.filter((t) => t.annotations?.readOnlyHint === true);
-    expect(readOnlyTools.length).toBe(30);
+    expect(readOnlyTools.length).toBe(34);
     for (const tool of readOnlyTools) {
       expect(
         tool.annotations?.idempotentHint,
@@ -338,6 +338,8 @@ describe("tool annotations", () => {
     start_agent:       true,
     start_agent_build: true,
     run_space_agents:  true,
+    // Runs a Marketplace agent against an external website.
+    run_marketplace_capability: true,
     // Closed-world: mutate Sequentum's internal state only.
     stop_agent:             false,
     kill_agent:             false,
@@ -362,6 +364,7 @@ describe("tool annotations", () => {
     delete_run:             true,
     delete_agent_schedule:  true,
     start_agent:            false,
+    run_marketplace_capability: false, // starts a run; changes and deletes nothing
     stop_agent:             false,
     restore_agent_version:  false,
     create_agent_schedule:  false,
@@ -395,6 +398,7 @@ describe("tool annotations", () => {
     stop_agent_build:       true,  // description: no effect once the session is terminal
     // Each call creates something new, or escalates.
     start_agent:            false, // creates a new run per call
+    run_marketplace_capability: false, // without its idempotencyKey a repeat starts another run
     kill_agent:             false, // description: 1st call graceful stop, 2nd forces termination
     restore_agent_version:  false, // each restore creates a new version record
     create_agent_schedule:  false, // creates a new schedule per call
@@ -1559,7 +1563,7 @@ describe("tool registration invariants", () => {
 // ==========================================
 
 describe("createMcpServer via SDK v2", () => {
-  it("advertises all 47 tools in declaration order, with annotations intact", async () => {
+  it("advertises all 52 tools in declaration order, with annotations intact", async () => {
     const apiClient = {} as unknown as SequentumApiClient;
     const server = createMcpServer(apiClient, "9.9.9", skills);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -1568,7 +1572,7 @@ describe("createMcpServer via SDK v2", () => {
 
     try {
       const result = await client.listTools();
-      expect(result.tools).toHaveLength(47);
+      expect(result.tools).toHaveLength(52);
       expect(result.tools.map((t) => t.name)).toEqual(tools.map((t) => t.name));
 
       // Annotations must survive registration — a hard directory review requirement.
@@ -1620,7 +1624,7 @@ describe("createMcpServer via SDK v2", () => {
 
     try {
       const result = await client.listTools();
-      expect(result.tools).toHaveLength(47);
+      expect(result.tools).toHaveLength(52);
       for (const listed of result.tools) {
         expect(listed.title, `${listed.name} is missing a top-level title`).toBeTruthy();
         expect(
@@ -2073,15 +2077,21 @@ describe("destructive tool confirmation", () => {
 // Policy Wiring Regression Tests
 // ==========================================
 
+/** The sufficiency policy asks for a target URL, which a Marketplace run does not have. */
+const MARKETPLACE_PARAGRAPH =
+  "For run_marketplace_capability the required details are instead the provider, the capability and each of its required inputs.";
+
 describe("policy wiring", () => {
-  it("SERVER_INSTRUCTIONS is the capability summary, a blank line, then SUFFICIENCY_POLICY verbatim", () => {
-    expect(SERVER_INSTRUCTIONS).toBe(`${SERVER_CAPABILITY_SUMMARY}\n\n${SUFFICIENCY_POLICY}`);
+  it("SERVER_INSTRUCTIONS is the capability summary, SUFFICIENCY_POLICY verbatim, then the Marketplace's own details", () => {
+    expect(SERVER_INSTRUCTIONS).toBe(
+      `${SERVER_CAPABILITY_SUMMARY}\n\n${SUFFICIENCY_POLICY}\n\n${MARKETPLACE_PARAGRAPH}`
+    );
     expect(SERVER_INSTRUCTIONS.startsWith(SERVER_CAPABILITY_SUMMARY)).toBe(true);
     expect(SERVER_INSTRUCTIONS).toContain(SUFFICIENCY_POLICY);
   });
 
   it("the capability summary names every domain the server covers and gives no behavioural direction", () => {
-    for (const domain of ["agents", "runs", "schedules", "spaces", "credits", "files", "Agent Builder"]) {
+    for (const domain of ["agents", "runs", "schedules", "spaces", "credits", "files", "Agent Builder", "Marketplace"]) {
       expect(SERVER_CAPABILITY_SUMMARY).toContain(domain);
     }
     expect(SERVER_CAPABILITY_SUMMARY).toMatch(/spaces \(folders of agents\)[^.]*creat[^.]*renam[^.]*mov/);
@@ -2190,14 +2200,25 @@ describe("serverCapabilitySummary", () => {
       "spaces (folders of agents), including creating and renaming them and moving agents into them, credits"
     );
     expect(serverCapabilitySummary(servedOnly(...SPACE_ACTION_TOOLS))).toBe(SERVER_CAPABILITY_SUMMARY);
-    expect(SERVER_INSTRUCTIONS).toBe(`${SERVER_CAPABILITY_SUMMARY}\n\n${SUFFICIENCY_POLICY}`);
+  });
+
+  it("offers the Marketplace only when run_marketplace_capability is served", () => {
+    expect(SERVER_CAPABILITY_SUMMARY).toMatch(
+      /, builds new agents from a natural-language prompt with Agent Builder, and finds and runs ready-made data products from the Sequentum Marketplace\.$/
+    );
+    const hidden = (name: string) => name !== "run_marketplace_capability";
+    expect(serverCapabilitySummary(hidden)).toMatch(
+      /, and builds new agents from a natural-language prompt with Agent Builder\.$/
+    );
+    expect(serverInstructions(hidden)).toBe(`${serverCapabilitySummary(hidden)}\n\n${SUFFICIENCY_POLICY}`);
+    expect(serverInstructions(hidden)).not.toMatch(/marketplace/i);
   });
 
   it("drops the clause when no space action is served", () => {
     const summary = serverCapabilitySummary(servedOnly());
     expect(summary).toContain("spaces (folders of agents), credits (balance, history and spending reports)");
     expect(summary).not.toMatch(/including|creating|renaming|moving/);
-    expect(serverInstructions(servedOnly())).toBe(`${summary}\n\n${SUFFICIENCY_POLICY}`);
+    expect(serverInstructions(servedOnly())).toBe(`${summary}\n\n${SUFFICIENCY_POLICY}\n\n${MARKETPLACE_PARAGRAPH}`);
   });
 
   it.each([
@@ -2254,7 +2275,7 @@ describe("createMcpServer with an availability", () => {
       expect(names).not.toContain(hidden);
     }
     expect(names).toContain("list_spaces");
-    expect(names).toHaveLength(tools.length - 4);
+    expect(names).toHaveLength(tools.length - prod.hiddenTools.size);
   });
 
   it("does not list the prompts of hidden skills", async () => {
@@ -2322,6 +2343,40 @@ describe("createMcpServer with an availability", () => {
     } finally {
       await handler.close();
     }
+  });
+});
+
+describe("DEBUG logging", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it("does not log the inputs of a Marketplace run", async () => {
+    // DEBUG is read when the module loads, so the server is loaded again with it on.
+    vi.stubEnv("DEBUG", "1");
+    vi.resetModules();
+    const { createMcpServer: createWithDebug } = await import("./handlers.js");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const runMarketplaceCapability = vi.fn().mockResolvedValue({ status: "Succeeded" });
+    const server = createWithDebug({ runMarketplaceCapability } as unknown as SequentumApiClient, "test", skills);
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: "debug-test-client", version: "1.0" });
+    await client.connect(clientTransport);
+    try {
+      await client.callTool({
+        name: "run_marketplace_capability",
+        arguments: { provider: "example-auctions", capability: "cars/auction", inputs: { lot: "private-lot" } },
+      });
+    } finally {
+      await client.close();
+    }
+    const text = logged.mock.calls.flat().join("\n");
+    expect(text).toContain("Tool called: run_marketplace_capability");
+    expect(text).toContain("[REDACTED]");
+    expect(text).not.toContain("private-lot");
   });
 });
 

@@ -1461,4 +1461,152 @@ export const tools: Tool[] = [
       openWorldHint: false,
     },
   },
+
+  // Marketplace Tools
+  {
+    name: "search_marketplace",
+    description:
+      "Find ready-made data products in the Sequentum Marketplace by the data needed. " +
+      "Sequentum builds and maintains them, so they run with inputs only: no agent to build or manage. " +
+      "Answers: 'Is there a ready-made scraper for car auctions?', 'Find earthquake data in the Marketplace'. " +
+      "Returns: the matching capabilities, best first, each with its provider and capability keys and its price in cents. " +
+      "Searching is free. get_marketplace_provider gives a match's inputs.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        query: { type: "string", description: "The data needed, in plain words. Example: 'used car auction by VIN'." },
+        limit: { type: "number", description: "Maximum number of results, 1 to 100. Default: 20." },
+      },
+      required: ["query"],
+    },
+    outputSchema: outputSchemaFor("search_marketplace"),
+    annotations: {
+      title: "Search Marketplace",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: "list_marketplace_providers",
+    description:
+      "List every Sequentum Marketplace provider (usually one per website) with its capabilities and their prices in cents. " +
+      "Answers: 'What is in the Marketplace?', 'Which sites have ready-made data products?'. " +
+      "Returns: a summary per provider. search_marketplace finds capabilities for a specific need, and " +
+      "get_marketplace_provider gives a provider's inputs and outputs.",
+    inputSchema: { type: "object" as const, properties: {}, required: [] },
+    outputSchema: outputSchemaFor("list_marketplace_providers"),
+    annotations: {
+      title: "List Marketplace Providers",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: "get_marketplace_provider",
+    description:
+      "Get one Sequentum Marketplace provider: for each capability its inputs (type, whether required, default), " +
+      "output columns, price per call in cents, current release and a few sample rows. " +
+      "Answers: 'What inputs does this capability need?', 'How much does a call cost?'. " +
+      "run_marketplace_capability needs the capability key and the inputs given here.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        provider: {
+          type: "string",
+          description: "The provider key, from search_marketplace (provider) or list_marketplace_providers (slug).",
+        },
+      },
+      required: ["provider"],
+    },
+    outputSchema: outputSchemaFor("get_marketplace_provider"),
+    annotations: {
+      title: "Get Marketplace Provider",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: "run_marketplace_capability",
+    description:
+      "Run a Sequentum Marketplace capability with your inputs and get its rows. " +
+      "This can charge your organization: a call that succeeds with at least one row costs the capability's priceCents. " +
+      "A call that fails, times out or returns no rows is free. " +
+      "Answers: 'Get the auction for this lot from the Marketplace', 'Run that data product'. " +
+      "The capability's inputs and price come from get_marketplace_provider; its current release always runs. " +
+      "Returns: done, idempotencyKey and call (status, chargedCents, release and the first 100 rows per table). " +
+      "The call returns within about 45 seconds. When done is false the run continues: this tool with the returned " +
+      "idempotencyKey and the same provider, capability and inputs gives the same call, without a second run or charge. " +
+      "A failed or timed-out run is a normal result with done true and the reason in call.error. " +
+      "ARGUMENT REQUIREMENTS: the arguments are only sufficient when the provider, the capability and each of its " +
+      "required inputs are unambiguous.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        provider: { type: "string", description: "The provider key. Example: 'example-auctions'." },
+        capability: { type: "string", description: "The capability key. Example: 'cars/auction'." },
+        inputs: {
+          type: "object",
+          description:
+            "The capability's inputs by name, as get_marketplace_provider lists them. Unknown names are refused. " +
+            "Example: {\"lot\": \"A-1\"}.",
+        },
+        timeout: {
+          type: "number",
+          description:
+            "Seconds after which the run itself is stopped, 5 to 300. Default: 60. A stopped run is TimedOut and free, and its call.data " +
+            "holds the rows collected until then, if any. " +
+            "This is not how long the tool call waits.",
+        },
+        idempotencyKey: {
+          type: "string",
+          description:
+            "Identifies one run, up to 255 printable ASCII characters. For a new run, choose a new unique value, such as a UUID: " +
+            "with it the run can be found even if this call is cut off. Without one, a key is made and returned in the result. " +
+            "Send a key again to get the same run instead of a new one.",
+        },
+      },
+      required: ["provider", "capability"],
+    },
+    outputSchema: outputSchemaFor("run_marketplace_capability"),
+    annotations: {
+      title: "Run Marketplace Capability",
+      readOnlyHint: false,
+      destructiveHint: false,
+      // Repeating a call without its key starts, and can charge, another run.
+      idempotentHint: false,
+      // Runs an agent against an external website.
+      openWorldHint: true,
+    },
+  },
+  {
+    name: "get_marketplace_call",
+    description:
+      "Get a Marketplace call made by your organization: its status (Running, Succeeded, Failed or TimedOut), what it was " +
+      "charged, the release that ran and its rows. Reading a call is free. " +
+      "Answers: 'Has that Marketplace run finished?', 'Show me the rest of the rows'. " +
+      "Returns: one page of rows per table. When more remain, nextRowOffset is the rowOffset of the next page.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        callId: { type: "string", description: "The call id, from run_marketplace_capability (call.id)." },
+        rowOffset: { type: "number", description: "Rows to skip in each table. Default: 0." },
+        maxRows: { type: "number", description: "Maximum rows per table, 1 to 1000. Default: 100." },
+      },
+      required: ["callId"],
+    },
+    outputSchema: outputSchemaFor("get_marketplace_call"),
+    annotations: {
+      title: "Get Marketplace Call",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
 ];

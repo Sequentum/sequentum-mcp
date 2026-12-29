@@ -4,7 +4,7 @@
  * where structuredContent is not simply the parsed text block.
  */
 import {
-  agentApi, agentRun, diagnostics, schedule, space, spaceAgent, upcoming, withoutKeys,
+  agentApi, agentRun, diagnostics, marketplaceCall, marketplaceProvider, schedule, space, spaceAgent, upcoming, withoutKeys,
   SCHEDULE_QA_ONLY, SPACE_AGENT_QA_ONLY, SPACE_QA_ONLY, UPCOMING_QA_ONLY, T0, T1, T_NO_OFFSET,
 } from "./fixtures.js";
 
@@ -96,4 +96,14 @@ export const CASES: ToolCase[] = [
   { id: "get_agent_build_status_processing", tool: "get_agent_build_status", args: { sessionId: "sess-0001" }, api: { getAgentBuildStatus: { status: "processing", agentId: null, agentName: null, error: null, agentElapsedSeconds: null, browserIoSeconds: null } }, expectedStructured: { status: "processing", agentId: null, agentName: null, agentElapsedSeconds: null, browserIoSeconds: null, sessionId: "sess-0001", stage: "Looking at the page", done: false, nextCheckSeconds: 45 } },
   { id: "get_agent_build_status_error", tool: "get_agent_build_status", args: { sessionId: "sess-0001" }, api: { getAgentBuildStatus: { status: "error", agentId: null, agentName: null, error: "raw backend failure", agentElapsedSeconds: 12, browserIoSeconds: null } }, expectedStructured: { status: "error", agentId: null, agentName: null, error: "Build failed. Please review your prompt and try again.", agentElapsedSeconds: 12, browserIoSeconds: null, sessionId: "sess-0001", stage: "Failed", done: true, elapsedSeconds: 12 } },
   { id: "stop_agent_build", tool: "stop_agent_build", args: { sessionId: "sess-0001" }, api: { stopAgentBuild: undefined } },
+
+  // Marketplace
+  { id: "search_marketplace", tool: "search_marketplace", args: { query: "car auction" }, api: { searchMarketplace: [{ provider: "example-auctions", providerName: "Example Auctions", capability: "cars/auction", capabilityName: "Car auction", category: "Automotive", priceCents: 1, score: 3.5, release: "example-auctions/cars/auction@r1" }] } },
+  { id: "list_marketplace_providers", tool: "list_marketplace_providers", args: {}, api: { listMarketplaceProviders: [marketplaceProvider(), marketplaceProvider({ slug: "example-parts", domain: null, description: null })] } },
+  { id: "get_marketplace_provider", tool: "get_marketplace_provider", args: { provider: "example-auctions" }, api: { getMarketplaceProvider: marketplaceProvider() } },
+  { id: "run_marketplace_capability", tool: "run_marketplace_capability", args: { provider: "example-auctions", capability: "cars/auction", inputs: { lot: "A-1" }, idempotencyKey: "key-0001" }, api: { runMarketplaceCapability: marketplaceCall() } },
+  { id: "run_marketplace_capability_running", tool: "run_marketplace_capability", args: { provider: "example-auctions", capability: "cars/auction", inputs: { lot: "A-1" }, idempotencyKey: "key-0001" }, api: { runMarketplaceCapability: marketplaceCall({ status: "Running", data: null, rowsReturned: null, completed: null, chargedCents: 0 }) } },
+  { id: "get_marketplace_call", tool: "get_marketplace_call", args: { callId: "0123456789abcdef0123456789abcdef" }, api: { getMarketplaceCall: marketplaceCall() } },
+  { id: "get_marketplace_call_running", tool: "get_marketplace_call", args: { callId: "0123456789abcdef0123456789abcdef" }, api: { getMarketplaceCall: marketplaceCall({ status: "Running", data: null, rowsReturned: null, completed: null, chargedCents: 0 }) } },
+  { id: "get_marketplace_call_tables", tool: "get_marketplace_call", args: { callId: "0123456789abcdef0123456789abcdef", maxRows: 1 }, api: { getMarketplaceCall: withoutKeys(marketplaceCall({ data: [{ Lots: [{ lot: "A-1" }, { lot: "A-2" }] }, { Offers: [{ bid: 1200 }] }], rowsReturned: 2, release: null }), ["releaseWithdrawn"]) } },
 ];

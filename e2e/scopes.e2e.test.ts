@@ -108,6 +108,26 @@ describe.each(ERAS)("scope challenge on %s", (era) => {
     expect(calls.filter((call) => call.token === readOnly)).toEqual([]);
   });
 
+  it("answers 403 insufficient_scope naming agents:write for run_marketplace_capability, before calling the Control Center", async () => {
+    const readOnly = token({ scopes: ["agents:read"] });
+    const res = await rawMcpPost(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "run_marketplace_capability", arguments: { provider: "example-auctions", capability: "cars/auction" } },
+      },
+      { era, token: readOnly }
+    );
+
+    expect(res.status).toBe(403);
+    const challenge = res.headers.get("www-authenticate") ?? "";
+    expect(challenge).toMatch(/error="insufficient_scope"/);
+    expect(challenge).toMatch(/scope="[^"]*agents:write/);
+    const calls = await fakeCc.calls();
+    expect(calls.filter((call) => call.token === readOnly)).toEqual([]);
+  });
+
   it("lets the same narrow token call a tool its scope covers", async () => {
     const client = await connectClient({ era, token: token({ scopes: ["agents:read"] }) });
     try {

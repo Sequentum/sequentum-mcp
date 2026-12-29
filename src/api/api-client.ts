@@ -41,6 +41,10 @@ import {
   ExternalAgentBuildTaskResponse,
   ExternalSessionStatusResponse,
   AgentBuildScreenshot,
+  MarketplaceSearchHit,
+  MarketplaceProvider,
+  MarketplaceCall,
+  MarketplaceRunRequest,
 } from "./types.js";
 import { beginUpstreamMutation, noteUpstreamUnauthorized } from "./upstream-auth.js";
 
@@ -1327,5 +1331,73 @@ export class SequentumApiClient {
       `/api/v1/agent-builder/tasks/${encodeURIComponent(taskId)}/cancel`,
       { method: "POST" }
     );
+  }
+
+  // ==========================================
+  // Marketplace Operations
+  // ==========================================
+
+  /**
+   * Find Marketplace capabilities for a data need, best match first
+   * @param query - The data needed, in plain words
+   * @param limit - Maximum number of results, 1 to 100 (the API's default is 20)
+   */
+  async searchMarketplace(query: string, limit?: number): Promise<MarketplaceSearchHit[]> {
+    const params = new URLSearchParams({ q: query });
+    if (limit !== undefined) params.append("limit", String(limit));
+    return this.request<MarketplaceSearchHit[]>(`/api/v1/marketplace/search?${params.toString()}`);
+  }
+
+  /** Get every Marketplace provider with its capabilities. */
+  async listMarketplaceProviders(): Promise<MarketplaceProvider[]> {
+    return this.request<MarketplaceProvider[]>("/api/v1/marketplace/providers");
+  }
+
+  /**
+   * Get one Marketplace provider with its capabilities, their inputs and prices
+   * @param provider - The provider's key
+   */
+  async getMarketplaceProvider(provider: string): Promise<MarketplaceProvider> {
+    return this.request<MarketplaceProvider>(
+      `/api/v1/marketplace/providers/${encodeURIComponent(provider)}`
+    );
+  }
+
+  /**
+   * Run a Marketplace capability and wait for its result. Giving up on the wait does not stop the
+   * run: a repeat with the same key and request returns the same call and is not charged again.
+   * Like every POST, it is never retried here.
+   * @param request - The provider, capability, inputs and time limit of the run
+   * @param idempotencyKey - Identifies this call, up to 255 characters
+   * @param call - `signal` ends the wait; `timeoutMs` is the longest the request may take
+   */
+  async runMarketplaceCapability(
+    request: MarketplaceRunRequest,
+    idempotencyKey: string,
+    call: { signal: AbortSignal; timeoutMs: number }
+  ): Promise<MarketplaceCall> {
+    return this.request<MarketplaceCall>(
+      "/api/v1/marketplace/run",
+      {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        // JSON.stringify leaves out the keys whose value is undefined.
+        body: JSON.stringify({
+          Provider: request.provider,
+          Capability: request.capability,
+          Options: request.inputs,
+          Timeout: request.timeout,
+        }),
+      },
+      call
+    );
+  }
+
+  /**
+   * Get a Marketplace call made by the caller's organization
+   * @param callId - The call's id
+   */
+  async getMarketplaceCall(callId: string): Promise<MarketplaceCall> {
+    return this.request<MarketplaceCall>(`/api/v1/marketplace/calls/${encodeURIComponent(callId)}`);
   }
 }

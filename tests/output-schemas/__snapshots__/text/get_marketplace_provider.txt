@@ -1,0 +1,61 @@
+{
+  "slug": "example-auctions",
+  "name": "Example Auctions",
+  "domain": "auctions.example.com",
+  "category": "Automotive",
+  "categories": [
+    "Automotive"
+  ],
+  "description": "Invented car auctions",
+  "isOfficial": true,
+  "status": "Live",
+  "priceMinCents": 1,
+  "priceMaxCents": 1,
+  "created": "2026-09-30T14:03:11.123456Z",
+  "capabilities": [
+    {
+      "key": "cars/auction",
+      "name": "Car auction",
+      "description": "One auction by lot",
+      "priceCents": 1,
+      "inputs": [
+        {
+          "name": "lot",
+          "type": "string",
+          "required": true,
+          "description": "The lot number",
+          "example": "A-1",
+          "default": null
+        }
+      ],
+      "sampleResponse": [
+        {
+          "lot": "A-1",
+          "bid": 1
+        },
+        {
+          "lot": "A-2",
+          "bid": 2
+        },
+        {
+          "lot": "A-3",
+          "bid": 3
+        }
+      ],
+      "status": "Live",
+      "release": "example-auctions/cars/auction@r1",
+      "output": [
+        {
+          "name": "auctions",
+          "columns": [
+            {
+              "name": "lot",
+              "type": "string",
+              "required": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

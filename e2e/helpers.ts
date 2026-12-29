@@ -148,6 +148,11 @@ export const fakeCc = {
       body: JSON.stringify({ token: revokedToken, description }),
     });
   },
+  /** How many runs of a Marketplace capability the fake has started since the last reset. */
+  async marketplaceRuns(capability: string): Promise<number> {
+    const runs = (await (await fetch(`${inject("fakeCcUrl")}/__e2e/marketplace-runs`)).json()) as Record<string, number>;
+    return runs[capability] ?? 0;
+  },
   /** Leave routes ("METHOD /path") out of the fake's swagger document until the next reset. */
   async hideRoutes(routes: string[]): Promise<void> {
     const response = await fetch(`${inject("fakeCcUrl")}/__e2e/hide-routes`, {

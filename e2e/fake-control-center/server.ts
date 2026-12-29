@@ -13,6 +13,7 @@ import type { SigningKey } from "./keys.js";
 import { FakeState } from "./state.js";
 import { registerReadRoutes } from "./read-routes.js";
 import { registerWriteRoutes } from "./write-routes.js";
+import { registerMarketplaceRoutes } from "./marketplace-routes.js";
 
 export interface FakeControlCenter {
   url: string;
@@ -97,6 +98,16 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
     res.status(204).end();
   });
 
+  // How many runs each capability has started since the reset.
+  app.get("/__e2e/marketplace-runs", (_req, res) => {
+    const runs: Record<string, number> = {};
+    for (const { call } of state.marketplaceCalls.values()) {
+      const capability = String(call.capability);
+      runs[capability] = (runs[capability] ?? 0) + 1;
+    }
+    res.json(runs);
+  });
+
   // ---- Swagger: anonymous, and outside /api/v1 so the auth middleware never sees it ----
   app.get("/swagger/v1/swagger.json", (_req, res) => {
     const hidden = new Set([...state.hiddenRoutes].map((line) => routeKey(...(line.split(" ", 2) as [string, string]))));
@@ -131,6 +142,7 @@ export async function startFakeControlCenter(key: SigningKey): Promise<FakeContr
 
   registerReadRoutes(app, state);
   registerWriteRoutes(app, state);
+  registerMarketplaceRoutes(app, state);
 
   // Anything not served says so loudly, so a missing route is obvious in a failure.
   app.use("/api/v1", (req, res) => {
