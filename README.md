@@ -46,62 +46,63 @@ Once authenticated, all tools become available in your client. For client-specif
 
 Select your client below for specific setup instructions. All clients use the remote OAuth server at `https://mcp.sequentum.com/mcp` unless noted otherwise.
 
-### Cursor
+Full steps for every client are at [docs.sequentum.com/mcp/connect](https://docs.sequentum.com/mcp/connect#client-setup).
 
-Go to `Cursor` > `Settings` > `Cursor Settings` > `MCP` and follow the prompts to add the Sequentum MCP server. Cursor 1.0+ includes native OAuth and Streamable HTTP support.
+<a id="cursor"></a>
 
-You can also add the server manually by editing your `mcp.json` file using the [configuration above](#getting-started).
+### Grok Build (formerly Cursor)
+
+Add the [configuration above](#getting-started) to `~/.cursor/mcp.json` for every project, or `.cursor/mcp.json` for one. When it asks you to sign in, continue in your browser and approve the access.
 
 ### Claude.ai and Claude Desktop
 
 Sequentum MCP is listed in Claude's connector directory, so there is no URL to enter by hand and no custom connector to create.
 
-1. Open **Settings** and go to **Connectors**.
-2. Browse the **Directory**, select **Connectors**, and find **Sequentum MCP**.
+1. Open [Connectors](https://claude.ai/customize/connectors) and click **+**.
+2. Find **Sequentum MCP** in the directory and select it.
 3. Click **Connect** and sign in with your Sequentum account.
 
-Team and Enterprise workspaces: connector availability is governed at org level, so an admin may need to enable Sequentum MCP before members can connect from their own accounts.
+On Team and Enterprise plans, an owner first adds it for the organization under **Organization settings** > **Connectors** > **Browse connectors**. Each member then connects their own account.
 
 **Enabling per conversation:** once connected, enable Sequentum in an individual conversation via the **+** button near the message composer, then select **Connectors**.
 
 ### ChatGPT
 
-> **Note:** While the Sequentum app is pending directory approval, you can connect via Developer Mode. Apps & Connectors → Developer Mode is currently available on **Plus, Pro, Business, Enterprise, and Education** plans (Education is web-only). On Business / Enterprise / Education accounts, only **workspace owners and admins** can access Advanced settings — regular members will not see the option. See [OpenAI's Developer Mode documentation](https://platform.openai.com/docs/developer-mode) for current eligibility.
+> **Note:** Sequentum is pending approval in OpenAI's directory. Until it's listed, add it as a custom MCP server, which OpenAI offers to Business, Enterprise and Edu workspaces on ChatGPT web. On Business, only admins and owners can add one; other workspaces may also limit who can. See [OpenAI's guide](https://help.openai.com/en/articles/12584461).
 
-1. In ChatGPT, go to **Settings** > **Apps & Connectors** > **Advanced settings** and enable **Developer mode**.
-2. Navigate to **Settings** > **Apps & Connectors** and click **Create app** (it appears once Developer mode is enabled).
-3. Enter the connector name `Sequentum` and URL: `https://mcp.sequentum.com/mcp`
-4. Click **Create**. You'll be prompted to sign in with your Sequentum account via OAuth.
+1. Open [Plugins](https://chatgpt.com/plugins), click the plus button and select **Add custom MCP server**.
+2. Enter the name `Sequentum` and the server URL `https://mcp.sequentum.com/mcp`, and set authentication to **OAuth**.
+3. Read the risk warning, select **I understand and want to continue**, then select **Create as a plugin**.
+4. Sign in with your Sequentum account when prompted.
+5. Install the plugin.
 
-Once connected, enable Sequentum in a conversation via the **+** button near the message composer, then select your connector from the list.
+To use it, start a new chat, type `@` and select Sequentum.
 
 ### Claude Code
 
-Connect Sequentum MCP once from the connector directory (see [Claude.ai and Claude Desktop](#claudeai-and-claude-desktop) above) and it is available in Claude Code on the same account.
-
-To add it directly instead — useful per-project or in scripts:
+If you sign in to Claude Code with a claude.ai account, connect Sequentum MCP once from the connector directory (see [Claude.ai and Claude Desktop](#claudeai-and-claude-desktop) above) and it is available in Claude Code too. Connectors don't load when Claude Code uses an API key or a provider such as Amazon Bedrock or Google Cloud (Vertex AI). In that case, add the server directly:
 
 ```bash
 claude mcp add --transport http sequentum https://mcp.sequentum.com/mcp
 ```
 
-Then launch Claude Code with `claude` and type `/mcp` to trigger the OAuth browser flow.
+This adds it for you alone, in the current project. Add `--scope project` before `sequentum` to share it with your team through `.mcp.json`, or `--scope user` to use it in all your projects.
+
+To sign in, start Claude Code, type `/mcp`, select **sequentum** and complete the sign-in in your browser.
 
 ### VS Code / GitHub Copilot
 
-Open the Command Palette with `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS) and select `MCP: Add Server`. Enter the Sequentum MCP server URL:
+1. Open the Command Palette with `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS) and run **MCP: Add Server**.
+2. Select **HTTP (HTTP or Server-Sent Events)**, then enter the URL `https://mcp.sequentum.com/mcp` and the name `Sequentum`.
+3. Select **Global**, then **Copilot Global**, to use it in all your workspaces. If VS Code asks whether you trust the server, accept.
+4. To sign in, run **MCP: List Servers**, select **Sequentum**, then click **Start Server** or **Authenticate**, whichever it shows.
+5. When VS Code says the server wants to authenticate, click **Allow**, let it open the website and sign in to Sequentum.
 
-```
-https://mcp.sequentum.com/mcp
-```
+<a id="windsurf"></a>
 
-### Windsurf
+### Devin Desktop (formerly Windsurf)
 
-Configure via the `Configure MCP` option in Cascade (`Cmd+L` or `Ctrl+L`). Add the Sequentum MCP server URL:
-
-```
-https://mcp.sequentum.com/mcp
-```
+Add the [configuration above](#getting-started) to `~/.config/devin/mcp_config.json` (on Windows, `%APPDATA%\devin\mcp_config.json`). The browser opens for you to sign in when the server is first used.
 
 ### Other Clients
 
@@ -376,11 +377,20 @@ down. `MAX_SESSIONS` is no longer read.
 | `MCP_CANONICAL_ORIGIN` | derived from the request `Host` header | This server's resource identifier: the `resource` in `/.well-known/oauth-protected-resource`, the `realm` and `resource_metadata` of the 401 `WWW-Authenticate` challenge and the `resource_metadata` of the 403 one, the endpoint shown on the landing page, and the origin the `aud` claim of incoming OAuth tokens is checked against. Set it to the public origin clients connect to, e.g. `https://mcp.sequentum.com`; MCP clients reject the metadata when its `resource` differs from the URL they used (RFC 9728 Section 3.3), and when it is set, a spoofed `Host` or `X-Forwarded-Proto` no longer changes any of these. Only the origin is used — the value is normalised through `new URL(...).origin`, so a trailing slash or a path is harmless, and an `aud` naming any path on this origin is accepted. Unset, or set to anything but an `http(s)` URL `new URL` can parse (a scheme-less `localhost:3000` included), the server warns once at startup and falls back to the caller-supplied `Host`. When it is set, a token whose `aud` names a different origin, or that has no `aud`, is rejected with the 401 challenge and is not forwarded to the API; unset or unparseable, such a token is logged and passed through. |
 | `HOST` | `0.0.0.0` | HTTP server bind address. |
 | `LIST_CACHE_TTL_MS` | `3600000` (1 hour) | Freshness hint (`ttlMs`) attached to cacheable list-shaped results (`tools/list`, `prompts/list`, `resources/list`, `resources/templates/list`, `server/discover`). Must be a non-negative integer string; a malformed value fails fast at startup instead of being silently truncated. |
+| `CC_ROUTES_REFRESH_MS` | `300000` (5 minutes) | How often the server re-reads the Control Center's swagger to decide which tools to serve (see "Tools follow the Control Center's routes" below). Must be a non-negative integer string; values below `60000` are raised to `60000`, and values above `2147483647` (about 24.8 days) are lowered to it. After a failed read the next attempt is at the next refresh. |
 | `MCP_RATE_LIMIT_WINDOW_MS` | `60000` (1 minute) | Rate-limit window applied to the `/mcp` endpoint. |
 | `MCP_RATE_LIMIT_MAX` | `100` | Maximum `/mcp` requests per window, per process, for each user and client. See "What the limit counts" and "Rate limiting across replicas" below before scaling horizontally. |
 | `TRUST_PROXY` | `1` | Passed to Express's `trust proxy` setting. Accepts `true`, `false`, a hop count (e.g. `1`), or a comma-separated CIDR/IP allowlist. The default trusts exactly one reverse proxy; see "TRUST_PROXY and rate-limit evasion" below before changing it, and never set it to `true` in production. |
 | `MCP_TASKS_ENABLED` | `false` | Set to `true` (the exact string) to let `start_agent_build` return the build as an MCP Task to 2026-07-28 clients that declare `io.modelcontextprotocol/tasks`, and to answer `tasks/get` and `tasks/cancel`. Enable it only against a Control Center that serves `/api/v1/agent-builder/tasks`. While it is on, a legacy `initialize` also lists the extension, but a legacy `tools/call` never creates a task. |
 | `REQUIRE_AUTH` | `true` | Set to `false` to bypass the OAuth Bearer-token requirement on `/mcp`. For local testing only: the connection succeeds, but tools still fail without a valid backend token. |
+
+### Tools follow the Control Center's routes
+
+A tool is useful only if the Control Center behind `SEQUENTUM_API_URL` serves the routes it calls, and older Control Center versions lack some. So the server reads `{SEQUENTUM_API_URL}/swagger/v1/swagger.json` (no credentials) at startup, waiting up to 5 seconds, and again every `CC_ROUTES_REFRESH_MS`. It serves only the tools whose Control Center routes are all listed. Skills and prompts that need a hidden tool are hidden too (the reference skills, which only explain behaviour, are always served), and the server instructions mention only the space actions that are served.
+
+- **Fail-open.** If the swagger cannot be read before the first success, every tool is served. After a success, a later failed or malformed read keeps the last good set.
+- **Changes reach clients.** Clients with an open subscription get `list_changed` notifications. Other clients see the change when they list again; list results carry a public cache hint of `LIST_CACHE_TTL_MS` (1 hour by default).
+- **Check a deployment** with `GET /health`. Its `controlCenterRoutes` field reports `status` (`ok`, `unchecked` when no read has succeeded yet, or `stale` when the last read failed or the served set lags the latest read), `checkedAt`, `hiddenTools` (each hidden tool with the routes it is missing) and `hiddenSkills`.
 
 ### What the limit counts
 

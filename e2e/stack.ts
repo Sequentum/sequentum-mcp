@@ -35,6 +35,8 @@ export function instanceEnv(fakeCcUrl: string, audience: string): Record<string,
     // Nearly every test token carries the same user and client, so the default limit would trip
     // mid-suite.
     MCP_RATE_LIMIT_MAX: "100000",
+    // Shared instances must not re-read the swagger while a test hides a route.
+    CC_ROUTES_REFRESH_MS: "86400000",
     ...(process.env.E2E_DEBUG === "1" ? { DEBUG: "1" } : {}),
   };
 }
