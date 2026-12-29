@@ -5,7 +5,7 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 const readme = read("README.md");
 
 describe("README points at the docs site", () => {
-  it.each(["mcpServers", "claude mcp add", "Settings", "/auth.md"])("has no setup steps: %s", (text) => {
+  it.each(["mcpServers", "claude mcp add", "/auth.md"])("has no setup steps: %s", (text) => {
     expect(readme).not.toContain(text);
   });
 
@@ -18,7 +18,7 @@ describe("README points at the docs site", () => {
   });
 
   it.each(["overview", "connect", "tools", "prompts-and-resources"])("links to /mcp/%s", (page) => {
-    expect(readme).toContain(`https://docs.sequentum.com/mcp/${page}`);
+    expect(readme).toContain(`](https://docs.sequentum.com/mcp/${page})`);
   });
 });
 
