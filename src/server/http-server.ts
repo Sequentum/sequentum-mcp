@@ -651,7 +651,7 @@ export async function startHttpServer(
   // This origin is the RFC 9728 `resource` identifier the server advertises, and an
   // OAuth resource identifier is a URI — nothing obliges it to serve a document, which
   // is why answering 404 here was never a protocol defect. It was a documentation one:
-  // the README, the catalog listings and both app-directory submissions all point
+  // the catalog listings and both app-directory submissions all point
   // people at the bare host, so every one of those links landed on `Cannot GET /`.
   // Serving a page repairs all of them at once without editing a single reference.
   //
