@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server as HttpServer, type Ser
 import { startHttpServer } from "./http-server.js";
 import glamaClaim from "./well-known/glama.json" with { type: "json" };
 import { MCP_RATE_LIMIT_MAX, MCP_TASKS_ENABLED, RATE_LIMIT_ERROR_CODE } from "./constants.js";
-import { connect } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 import { SUPPORTED_SCOPES, buildAuthChallenge } from "../utils/oauth-metadata.js";
 import type { ResourceScopesSource } from "../utils/resource-scopes.js";
 import { API_CONTENT_SECURITY_POLICY } from "./csp.js";
@@ -206,8 +206,40 @@ describe("POST /mcp through the real Express app", () => {
     const first = await post("203.0.113.10, 192.0.2.1");
     const second = await post("198.51.100.77, 192.0.2.1");
 
+    const third = await post("203.0.113.10, 192.0.2.2");
+
     const remaining = (res: Response) => Number(res.headers.get("ratelimit-remaining"));
     expect(remaining(second)).toBe(remaining(first) - 1);
+    // Another address has its own budget.
+    expect(remaining(third)).toBe(remaining(first));
+  });
+
+  it.each([
+    ["TRUST_PROXY=false ignores X-Forwarded-For", "false", { "x-forwarded-for": "192.0.2.1" }, "TRUST_PROXY=false"],
+    ["the proxy writes an address with a port", undefined, { "x-forwarded-for": "192.0.2.1:5000" }, '"192.0.2.1:5000"'],
+    ["the proxy writes only the Forwarded header", undefined, { forwarded: "for=192.0.2.1" }, "Forwarded header"],
+  ])("warns once when %s", async (_name, trustProxy, proxyHeaders, expected) => {
+    if (trustProxy !== undefined) process.env.TRUST_PROXY = trustProxy;
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      lines.push(args.map(String).join(" "));
+    });
+    const other = await startHttpServer("https://api.example.test", "https://api.example.test", "9.9.9", 0, "127.0.0.1");
+    try {
+      const { port } = other.address() as AddressInfo;
+      const send = (headers: HeadersInit) =>
+        fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", headers, body: "{}" });
+      const warnings = () => lines.filter((l) => l.includes("Warning") && l.includes(expected));
+
+      await send({});
+      expect(warnings()).toHaveLength(0);
+      await send(proxyHeaders);
+      await send(proxyHeaders);
+      expect(warnings()).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+      await new Promise<void>((resolve) => other.close(() => resolve()));
+    }
   });
 });
 

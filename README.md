@@ -394,7 +394,8 @@ The server checks the token first, then counts the request:
   does not identify its user, and one issued for another resource while `MCP_CANONICAL_ORIGIN`
   is not set.
 - **A missing or rejected token** is not counted. It always gets the `401` challenge, because
-  clients sign in or refresh a token only after a `401`.
+  clients sign in or refresh a token only after a `401`. A token that passes the check still
+  counts when the Control Center then refuses it as revoked.
 
 The log lines the token check writes are capped with the same window and maximum, per IP
 address. The line after the last one is `[MCP] auth=suppressed reason=log-cap first=<outcome>`,
@@ -406,11 +407,12 @@ web application firewall, in front of the server.
 
 ### Rate limiting across replicas
 
-The rate limiter is per-process; it holds no state shared across replicas. With the stateless transport there is no session affinity, so a given
-client's requests are not pinned to one replica — in a horizontally scaled deployment
-of N replicas behind a load balancer, the effective cluster-wide ceiling becomes `N ×
-MCP_RATE_LIMIT_MAX` per window, not `MCP_RATE_LIMIT_MAX`. To hold a specific global
-rate, divide `MCP_RATE_LIMIT_MAX` by your replica count.
+The rate limiter is per-process; it holds no state shared across replicas. With the
+stateless transport there is no session affinity, so a given client's requests are not
+pinned to one replica — in a horizontally scaled deployment of N replicas behind a load
+balancer, the effective cluster-wide ceiling becomes `N × MCP_RATE_LIMIT_MAX` per window,
+not `MCP_RATE_LIMIT_MAX`. To hold a specific global rate, divide `MCP_RATE_LIMIT_MAX` by
+your replica count.
 
 ### TRUST_PROXY and rate-limit evasion
 
@@ -431,7 +433,9 @@ matters.
 `TRUST_PROXY=true` trusts every hop, so Express resolves `req.ip` from the
 client-supplied leftmost entry, and a client that simply rotates that header value can
 evade both. Requests counted by user or client are not affected. It remains accepted, but
-only as an explicit opt-in, and the server logs a warning at startup.
+only as an explicit opt-in, and the server logs a warning at startup. It also warns once if a
+request carries `X-Forwarded-For` while `TRUST_PROXY=false`, if it carries the `Forwarded`
+header, which the server does not read, or if the client address is not an IP address.
 
 **Severity:** this is an abuse/DoS-protection bypass, not an authentication or data
 exposure issue — no account data is exposed, and no tool call succeeds that would

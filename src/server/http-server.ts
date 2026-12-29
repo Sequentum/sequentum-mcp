@@ -7,6 +7,7 @@
  * there is no session state on this server at all.
  */
 
+import { isIP } from "node:net";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import express, { NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
@@ -258,9 +259,10 @@ export function auditCanonicalOrigin(): void {
 }
 
 /**
- * One line per token rejection, in the `key=value` shape used by mcp-handler's
- * era log. Never emits the token: a truncated `kid` and the verified `token_type`
- * claim are the only token-derived values here.
+ * Write one token outcome, in the `key=value` shape used by mcp-handler's era log. The auth
+ * gate calls it through the log cap; the upstream-revoked line is not capped. Never emits the
+ * token: a truncated `kid` and the verified `token_type` claim are the only token-derived
+ * values here.
  */
 function logAuthOutcome(
   req: Request,
@@ -281,15 +283,18 @@ function logAuthOutcome(
   console.error(parts.join(" "));
 }
 
-type AuthGateResult =
-  | { ok: false }
-  | {
-      ok: true;
-      /** What the rate limiter counts this request by; see `rateLimitKey`. */
-      limitKey: string;
-      tokenType?: string;
-      kid?: string;
-    };
+interface AuthorizedGate {
+  ok: true;
+  /** What the rate limiter counts this request by; see `rateLimitKey`. */
+  limitKey: string;
+  tokenType?: string;
+  kid?: string;
+}
+
+type AuthGateResult = { ok: false } | AuthorizedGate;
+
+/** The gate result `authGate` stored for the handlers after it. */
+const authorizedGate = (res: Response): AuthorizedGate => res.locals.mcpGate;
 
 /**
  * Shared auth gate for POST and GET /mcp.
@@ -323,6 +328,7 @@ async function passesAuthGate(
   };
   const logCapped = (outcome: string, reason: string, kid?: string, exp?: number): void =>
     capped(outcome, reason, () => logAuthOutcome(req, outcome, reason, kid, exp));
+  const countedByAddress = (): AuthorizedGate => ({ ok: true, limitKey: rateLimitKey(req.ip) });
   const requireAuth = process.env.REQUIRE_AUTH !== "false";
   const token = extractBearerToken(req);
 
@@ -335,7 +341,7 @@ async function passesAuthGate(
   }
 
   // REQUIRE_AUTH=false is the test escape hatch: no token gate, no validation.
-  if (!requireAuth || !token) return { ok: true, limitKey: rateLimitKey(req.ip) };
+  if (!requireAuth || !token) return countedByAddress();
 
   const verdict = await validateToken(token, getMcpServerOrigin(req), keys);
 
@@ -345,7 +351,7 @@ async function passesAuthGate(
     // from the public origin. Degrade to pass-through, as before enforcement existed.
     if (verdict.reason === "wrong-audience" && configuredOrigin() === null) {
       logCapped("unverifiable", verdict.reason, verdict.kid);
-      return { ok: true, limitKey: rateLimitKey(req.ip) };
+      return countedByAddress();
     }
     logCapped("rejected", verdict.reason, verdict.kid, verdict.exp);
     sendAuthChallenge(req, res);
@@ -356,7 +362,7 @@ async function passesAuthGate(
     // Degraded to pass-through; the API stays the authority. A sustained run of
     // these means validation is silently off and needs attention.
     logCapped("unverifiable", verdict.reason, verdict.kid);
-    return { ok: true, limitKey: rateLimitKey(req.ip) };
+    return countedByAddress();
   }
 
   attachAuthInfo(req, token, verdict.claims);
@@ -376,7 +382,7 @@ async function passesAuthGate(
 function handleAuthorized(
   req: Request,
   res: Response,
-  gate: { tokenType?: string; kid?: string },
+  gate: AuthorizedGate,
   nodeHandler: ReturnType<typeof toNodeHandler>
 ): Promise<void> {
   return runWithUpstreamAuth(
@@ -519,6 +525,40 @@ export function applyTrustProxy(app: express.Application, raw: string | undefine
     );
     app.set("trust proxy", DEFAULT_TRUST_PROXY);
   }
+}
+
+/**
+ * Warn once when requests are counted by the wrong address because of the proxy setup.
+ * express-rate-limit has these checks too, but runs them only with its default key, which
+ * /mcp replaces.
+ */
+function createAddressCheck(): (req: Request) => void {
+  let warned = false;
+  const warn = (problem: string): void => {
+    warned = true;
+    console.error(`[MCP] Warning: ${problem}`);
+  };
+  return (req) => {
+    if (warned) return;
+    if (req.app.get("trust proxy") === false && req.get("x-forwarded-for") !== undefined) {
+      warn(
+        "TRUST_PROXY=false, but a request carried X-Forwarded-For. If a proxy sits in front of the " +
+          "server, everyone behind it is counted by the proxy's address; set TRUST_PROXY to the " +
+          "number of proxies."
+      );
+    } else if (req.get("forwarded") !== undefined && req.ip === req.socket.remoteAddress) {
+      warn(
+        "a request carried a Forwarded header, which this server does not read. If a proxy sits in " +
+          "front of the server, everyone behind it is counted by the proxy's address; make the proxy " +
+          "write X-Forwarded-For."
+      );
+    } else if (req.ip !== undefined && isIP(req.ip) === 0) {
+      warn(
+        `the client address ${loggable(req.ip)} is not an IP address, so the per-address rate limit ` +
+          "and the auth log cap may not work. Check what the proxy writes to X-Forwarded-For."
+      );
+    }
+  };
 }
 
 /**
@@ -852,7 +892,9 @@ export async function startHttpServer(
   // same addresses. Such a request always gets the 401, never a 429, because a client signs in
   // or refreshes its token only after a 401.
   const logCap = createLogCap({ windowMs: MCP_RATE_LIMIT_WINDOW_MS, max: MCP_RATE_LIMIT_MAX });
+  const checkClientAddress = createAddressCheck();
   const authGate = (req: Request, res: Response, next: NextFunction): void => {
+    checkClientAddress(req);
     passesAuthGate(req, res, jwksCache, logCap)
       .then((gate) => {
         if (!gate.ok) return;
@@ -868,7 +910,7 @@ export async function startHttpServer(
   const mcpRateLimiter = rateLimit({
     windowMs: MCP_RATE_LIMIT_WINDOW_MS,
     max: MCP_RATE_LIMIT_MAX,
-    keyGenerator: (_req, res) => res.locals.mcpGate.limitKey,
+    keyGenerator: (_req, res) => authorizedGate(res).limitKey,
     standardHeaders: true,       // Return rate limit info in RateLimit-* headers
     legacyHeaders: false,
     message: {
@@ -879,7 +921,7 @@ export async function startHttpServer(
   });
 
   const dispatch = (req: Request, res: Response, next: NextFunction): void => {
-    handleAuthorized(req, res, res.locals.mcpGate, nodeHandler).catch(next);
+    handleAuthorized(req, res, authorizedGate(res), nodeHandler).catch(next);
   };
 
   // One chain for POST and GET, so both draw on the same budgets.

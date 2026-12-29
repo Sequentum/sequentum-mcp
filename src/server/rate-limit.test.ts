@@ -49,6 +49,6 @@ describe("createLogCap", () => {
     expect([cap(IP), cap(IP), cap(IP), cap(IP)]).toEqual(["log", "log", "notice", "drop"]);
     expect(cap(OTHER_IP)).toBe("log");
     now = 1000;
-    expect(cap(IP)).toBe("log");
+    expect([cap(IP), cap(IP), cap(IP), cap(IP)]).toEqual(["log", "log", "notice", "drop"]);
   });
 });

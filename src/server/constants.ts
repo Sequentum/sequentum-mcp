@@ -127,8 +127,7 @@ export function parseRateLimitMax(raw: string | undefined): number {
  *
  * `rateLimitKey` in rate-limit.ts holds the exact rule: server keys count by client, and requests
  * whose token could not be checked count by IP address. A request the token check rejects is not
- * counted.
- * The same two values cap the auth log lines written for each address.
+ * counted. The same two values cap the log lines the token check writes for each address.
  *
  * Without session affinity a client's requests scatter across pods and each
  * pod keeps its own in-process counter, so the cluster-wide ceiling becomes

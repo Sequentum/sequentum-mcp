@@ -69,7 +69,7 @@ rejected, so re-add the connector with that URL. If the URL is already right,
 your client is reusing its stored tokens: remove the connector and add it again.
 
 **Diagnosing a report as an operator.** The server logs one line per rejected
-token:
+token, up to a limit for each IP address:
 
     [MCP] auth=rejected reason=expired kid="STXjwgTe" age=417s client="claude-desktop"
 
@@ -113,6 +113,14 @@ through and the API decided it. Two reasons appear there:
 
 A sustained run of `jwks-unreachable` means validation has degraded to
 pass-through and needs attention.
+
+These lines are capped for each IP address: `MCP_RATE_LIMIT_MAX` lines (default
+100) per `MCP_RATE_LIMIT_WINDOW_MS` (default one minute), except `upstream-revoked`,
+which is never capped. After the last one the server logs
+`[MCP] auth=suppressed reason=log-cap first=<outcome>:<reason>`, naming only the
+first line it left out, and then nothing more for that address until the next
+window. Users of a hosted client share its addresses, so while a cap is in effect
+a missing `auth=rejected` line does not mean the token was accepted.
 
 ---
 
@@ -219,8 +227,8 @@ The Sequentum API limit can also show up as:
   client, such as Claude.ai or ChatGPT, share a budget; other users of that client have their own.
   While the server cannot fetch the keys that verify tokens, it counts by IP address instead, so
   everyone behind one address shares a budget.
-  Every MCP request counts, not only tool calls. It answers with HTTP `429` and a `Retry-After`
-  header.
+  Every MCP request whose token is accepted counts, not only tool calls. It answers with HTTP
+  `429` and a `Retry-After` header.
 
 Each tool call, `sequentum://` resource read and `tasks/cancel` is one API request, except:
 
