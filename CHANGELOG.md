@@ -6,6 +6,23 @@
 
 ### Added
 
+- **Tools, prompts and skills follow the connected Control Center's routes.** The server reads
+  the Control Center's swagger (`{SEQUENTUM_API_URL}/swagger/v1/swagger.json`, no credentials) at
+  startup, waiting up to 5 seconds, and again every `CC_ROUTES_REFRESH_MS` (new; default 300000,
+  minimum 60000, maximum 2147483647). A tool whose routes the Control Center lacks is not served, and the prompts and
+  skills that need it are hidden with it; the server instructions mention only the space actions
+  that are served. `/health` reports this as `controlCenterRoutes` (`status`, `checkedAt`,
+  `hiddenTools`, `hiddenSkills`), and clients with an open subscription get `list_changed`
+  notifications when the set changes. It fails open: until a first good read every tool is served, and an unreadable
+  swagger keeps the last good set.
+- **Five tools find and run Marketplace data products.** `search_marketplace`,
+  `list_marketplace_providers` and `get_marketplace_provider` find a capability and its inputs and
+  price; `run_marketplace_capability` runs it; `get_marketplace_call` reads a call and pages its rows.
+  A run can charge the organization, only when it succeeds with at least one row. The run tool returns
+  within about 45 seconds (`MARKETPLACE_RUN_HOLD_MS`, new): an unfinished run returns `done: false` and
+  an `idempotencyKey` that gets the same call back without a second run or charge, and an error that
+  leaves the outcome unknown gives the key too. The tools are served only where the Control Center has
+  the Marketplace switched on.
 - **`rename_space` renames a space by id and returns it.** Only the name changes: the space
   keeps its id, agents, access settings and grants, scope, server group and run retention. Only
   organization administrators can rename spaces; for anyone else the tool error carries the Control
@@ -47,6 +64,12 @@
 
 ### Changed
 
+- **The `/mcp` rate limit counts each user and client, not each IP address.** The token is now
+  checked first, so requests with a missing or rejected token no longer use up the budget of
+  other users behind the same address: they always get a `401`, never a `429`. Server keys count
+  by client, and requests whose token could not be checked still count by IP address. One user
+  or server key calling from several addresses now shares one budget. The log lines the token
+  check writes are capped per address, with one `auth=suppressed` line when the cap is reached.
 - **`list_agents` takes `spaceId: 0` for the caller's Personal agents.** The Control Center has
   read 0 as Personal since 1.49, but the tool refused it, and the `rename_agent` description sent
   clients to `list_agents` without a `spaceId`, which lists every agent the caller can see, in a

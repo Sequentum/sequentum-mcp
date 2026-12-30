@@ -13,6 +13,7 @@ The [Sequentum MCP Server](https://mcp.sequentum.com) connects your AI coding as
 - **Schedule management**: Create and manage automated schedules using cron expressions.
 - **Analytics & diagnostics**: Get run statistics, error analysis, and suggested fixes for failures.
 - **Space organization**: Manage agent workspaces and run batch operations across spaces.
+- **Marketplace**: Find and run ready-made data products that Sequentum maintains. A successful run that returns rows is charged to your organization. Available where the Control Center has the Marketplace switched on.
 
 ## Disclaimers
 
@@ -46,62 +47,63 @@ Once authenticated, all tools become available in your client. For client-specif
 
 Select your client below for specific setup instructions. All clients use the remote OAuth server at `https://mcp.sequentum.com/mcp` unless noted otherwise.
 
-### Cursor
+Full steps for every client are at [docs.sequentum.com/mcp/connect](https://docs.sequentum.com/mcp/connect#client-setup).
 
-Go to `Cursor` > `Settings` > `Cursor Settings` > `MCP` and follow the prompts to add the Sequentum MCP server. Cursor 1.0+ includes native OAuth and Streamable HTTP support.
+<a id="cursor"></a>
 
-You can also add the server manually by editing your `mcp.json` file using the [configuration above](#getting-started).
+### Grok Build (formerly Cursor)
+
+Add the [configuration above](#getting-started) to `~/.cursor/mcp.json` for every project, or `.cursor/mcp.json` for one. When it asks you to sign in, continue in your browser and approve the access.
 
 ### Claude.ai and Claude Desktop
 
 Sequentum MCP is listed in Claude's connector directory, so there is no URL to enter by hand and no custom connector to create.
 
-1. Open **Settings** and go to **Connectors**.
-2. Browse the **Directory**, select **Connectors**, and find **Sequentum MCP**.
+1. Open [Connectors](https://claude.ai/customize/connectors) and click **+**.
+2. Find **Sequentum MCP** in the directory and select it.
 3. Click **Connect** and sign in with your Sequentum account.
 
-Team and Enterprise workspaces: connector availability is governed at org level, so an admin may need to enable Sequentum MCP before members can connect from their own accounts.
+On Team and Enterprise plans, an owner first adds it for the organization under **Organization settings** > **Connectors** > **Browse connectors**. Each member then connects their own account.
 
 **Enabling per conversation:** once connected, enable Sequentum in an individual conversation via the **+** button near the message composer, then select **Connectors**.
 
 ### ChatGPT
 
-> **Note:** While the Sequentum app is pending directory approval, you can connect via Developer Mode. Apps & Connectors → Developer Mode is currently available on **Plus, Pro, Business, Enterprise, and Education** plans (Education is web-only). On Business / Enterprise / Education accounts, only **workspace owners and admins** can access Advanced settings — regular members will not see the option. See [OpenAI's Developer Mode documentation](https://platform.openai.com/docs/developer-mode) for current eligibility.
+> **Note:** Sequentum is pending approval in OpenAI's directory. Until it's listed, add it as a custom MCP server, which OpenAI offers to Business, Enterprise and Edu workspaces on ChatGPT web. On Business, only admins and owners can add one; other workspaces may also limit who can. See [OpenAI's guide](https://help.openai.com/en/articles/12584461).
 
-1. In ChatGPT, go to **Settings** > **Apps & Connectors** > **Advanced settings** and enable **Developer mode**.
-2. Navigate to **Settings** > **Apps & Connectors** and click **Create app** (it appears once Developer mode is enabled).
-3. Enter the connector name `Sequentum` and URL: `https://mcp.sequentum.com/mcp`
-4. Click **Create**. You'll be prompted to sign in with your Sequentum account via OAuth.
+1. Open [Plugins](https://chatgpt.com/plugins), click the plus button and select **Add custom MCP server**.
+2. Enter the name `Sequentum` and the server URL `https://mcp.sequentum.com/mcp`, and set authentication to **OAuth**.
+3. Read the risk warning, select **I understand and want to continue**, then select **Create as a plugin**.
+4. Sign in with your Sequentum account when prompted.
+5. Install the plugin.
 
-Once connected, enable Sequentum in a conversation via the **+** button near the message composer, then select your connector from the list.
+To use it, start a new chat, type `@` and select Sequentum.
 
 ### Claude Code
 
-Connect Sequentum MCP once from the connector directory (see [Claude.ai and Claude Desktop](#claudeai-and-claude-desktop) above) and it is available in Claude Code on the same account.
-
-To add it directly instead — useful per-project or in scripts:
+If you sign in to Claude Code with a claude.ai account, connect Sequentum MCP once from the connector directory (see [Claude.ai and Claude Desktop](#claudeai-and-claude-desktop) above) and it is available in Claude Code too. Connectors don't load when Claude Code uses an API key or a provider such as Amazon Bedrock or Google Cloud (Vertex AI). In that case, add the server directly:
 
 ```bash
 claude mcp add --transport http sequentum https://mcp.sequentum.com/mcp
 ```
 
-Then launch Claude Code with `claude` and type `/mcp` to trigger the OAuth browser flow.
+This adds it for you alone, in the current project. Add `--scope project` before `sequentum` to share it with your team through `.mcp.json`, or `--scope user` to use it in all your projects.
+
+To sign in, start Claude Code, type `/mcp`, select **sequentum** and complete the sign-in in your browser.
 
 ### VS Code / GitHub Copilot
 
-Open the Command Palette with `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS) and select `MCP: Add Server`. Enter the Sequentum MCP server URL:
+1. Open the Command Palette with `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS) and run **MCP: Add Server**.
+2. Select **HTTP (HTTP or Server-Sent Events)**, then enter the URL `https://mcp.sequentum.com/mcp` and the name `Sequentum`.
+3. Select **Global**, then **Copilot Global**, to use it in all your workspaces. If VS Code asks whether you trust the server, accept.
+4. To sign in, run **MCP: List Servers**, select **Sequentum**, then click **Start Server** or **Authenticate**, whichever it shows.
+5. When VS Code says the server wants to authenticate, click **Allow**, let it open the website and sign in to Sequentum.
 
-```
-https://mcp.sequentum.com/mcp
-```
+<a id="windsurf"></a>
 
-### Windsurf
+### Devin Desktop (formerly Windsurf)
 
-Configure via the `Configure MCP` option in Cascade (`Cmd+L` or `Ctrl+L`). Add the Sequentum MCP server URL:
-
-```
-https://mcp.sequentum.com/mcp
-```
+Add the [configuration above](#getting-started) to `~/.config/devin/mcp_config.json` (on Windows, `%APPDATA%\devin\mcp_config.json`). The browser opens for you to sign in when the server is first used.
 
 ### Other Clients
 
@@ -156,7 +158,7 @@ How much did I spend on server time vs exports last week?
 
 ## Available Tools
 
-The Sequentum MCP Server provides 47 tools across 9 categories for interacting with the Sequentum platform. See the [Tool Reference](./docs/tool-reference.md) for detailed documentation.
+The Sequentum MCP Server provides 52 tools across 10 categories for interacting with the Sequentum platform. See the [Tool Reference](./docs/tool-reference.md) for detailed documentation.
 
 <!-- BEGIN AUTO GENERATED TOOLS -->
 
@@ -216,12 +218,18 @@ The Sequentum MCP Server provides 47 tools across 9 categories for interacting w
   - [`start_agent_build`](docs/tool-reference.md#start_agent_build)
   - [`get_agent_build_status`](docs/tool-reference.md#get_agent_build_status)
   - [`stop_agent_build`](docs/tool-reference.md#stop_agent_build)
+- **Marketplace** (5 tools, served where the Control Center has the Marketplace switched on)
+  - [`search_marketplace`](docs/tool-reference.md#search_marketplace)
+  - [`list_marketplace_providers`](docs/tool-reference.md#list_marketplace_providers)
+  - [`get_marketplace_provider`](docs/tool-reference.md#get_marketplace_provider)
+  - [`run_marketplace_capability`](docs/tool-reference.md#run_marketplace_capability)
+  - [`get_marketplace_call`](docs/tool-reference.md#get_marketplace_call)
 
 <!-- END AUTO GENERATED TOOLS -->
 
 ## Structured output
 
-40 of the 47 tools declare an `outputSchema` and return `structuredContent` next to the usual
+45 of the 52 tools declare an `outputSchema` and return `structuredContent` next to the usual
 text block (MCP 2026-07-28). The text block is unchanged, so clients that ignore structured
 content see no difference. The seven acknowledgement-only tools (`stop_agent`, `kill_agent`,
 `delete_run`, `restore_agent_version`, `delete_agent_schedule`, `enable_agent_schedule`,
@@ -229,7 +237,8 @@ content see no difference. The seven acknowledgement-only tools (`stop_agent`, `
 
 - `start_agent` returns `{ "run": … }` in async mode and `{ "data": … }` in sync mode.
 - Tools that return a list (`list_spaces`, `get_space_agents`, `list_agent_schedules`,
-  `get_scheduled_runs`, `get_agent_versions`, `get_run_files`) have an array schema. Clients on a
+  `get_scheduled_runs`, `get_agent_versions`, `get_run_files`, `search_marketplace`,
+  `list_marketplace_providers`) have an array schema. Clients on a
   2025 protocol revision receive it wrapped as `{ "result": [...] }`, as the SDK projects it.
 - Status-like fields are numeric codes; their meanings are in each schema's descriptions.
 
@@ -349,7 +358,7 @@ exempt, as they are on the Control Center itself.
 | Asked to re-authorize, or `Insufficient Scope: This action requires the "…" scope` | The connection was not granted a permission the tool needs. The server answers such a call with an HTTP 403 `insufficient_scope` challenge naming the scopes required, and clients that support step-up authorization ask you to approve them. Otherwise, or if you see the `Insufficient Scope` message, disconnect and reconnect the Sequentum MCP server and approve the requested permissions. If it recurs right after reconnecting, the client may have cached a stale scope list — check the connector's OAuth settings. |
 | `API Error 404: Not Found` | The agent, run, or file doesn't exist, or you don't have access to it. |
 | `Rate Limited: The Sequentum API rate limit has been reached.` | The Sequentum API limit was hit: 100 requests per 60 seconds per access token. Wait the seconds the message gives, or a minute if it gives none, and try again. From `start_agent_build` with no time given, your organization has instead reached its limit on concurrent Agent Builder and Agent Editor sessions; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
-| `Too many requests. Please slow down.` (`-32010`) | The MCP server limit was hit: 100 requests per 60 seconds per client IP address. Wait for `Retry-After` and try again; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
+| `Too many requests. Please slow down.` (`-32010`) | The MCP server limit was hit: 100 requests per 60 seconds for each user and client. Wait for `Retry-After` and try again; see [Troubleshooting](docs/troubleshooting.md#api-error-429-too-many-requests). |
 
 For more troubleshooting help, see the [Troubleshooting Guide](./docs/troubleshooting.md).
 
@@ -376,28 +385,62 @@ down. `MAX_SESSIONS` is no longer read.
 | `MCP_CANONICAL_ORIGIN` | derived from the request `Host` header | This server's resource identifier: the `resource` in `/.well-known/oauth-protected-resource`, the `realm` and `resource_metadata` of the 401 `WWW-Authenticate` challenge and the `resource_metadata` of the 403 one, the endpoint shown on the landing page, and the origin the `aud` claim of incoming OAuth tokens is checked against. Set it to the public origin clients connect to, e.g. `https://mcp.sequentum.com`; MCP clients reject the metadata when its `resource` differs from the URL they used (RFC 9728 Section 3.3), and when it is set, a spoofed `Host` or `X-Forwarded-Proto` no longer changes any of these. Only the origin is used — the value is normalised through `new URL(...).origin`, so a trailing slash or a path is harmless, and an `aud` naming any path on this origin is accepted. Unset, or set to anything but an `http(s)` URL `new URL` can parse (a scheme-less `localhost:3000` included), the server warns once at startup and falls back to the caller-supplied `Host`. When it is set, a token whose `aud` names a different origin, or that has no `aud`, is rejected with the 401 challenge and is not forwarded to the API; unset or unparseable, such a token is logged and passed through. |
 | `HOST` | `0.0.0.0` | HTTP server bind address. |
 | `LIST_CACHE_TTL_MS` | `3600000` (1 hour) | Freshness hint (`ttlMs`) attached to cacheable list-shaped results (`tools/list`, `prompts/list`, `resources/list`, `resources/templates/list`, `server/discover`). Must be a non-negative integer string; a malformed value fails fast at startup instead of being silently truncated. |
+| `CC_ROUTES_REFRESH_MS` | `300000` (5 minutes) | How often the server re-reads the Control Center's swagger to decide which tools to serve (see "Tools follow the Control Center's routes" below). Must be a non-negative integer string; values below `60000` are raised to `60000`, and values above `2147483647` (about 24.8 days) are lowered to it. After a failed read the next attempt is at the next refresh. |
 | `MCP_RATE_LIMIT_WINDOW_MS` | `60000` (1 minute) | Rate-limit window applied to the `/mcp` endpoint. |
-| `MCP_RATE_LIMIT_MAX` | `100` | Maximum `/mcp` requests per window, per process, per IP. See "Rate limiting across replicas" below before scaling horizontally. |
+| `MCP_RATE_LIMIT_MAX` | `100` | Maximum `/mcp` requests per window, per process, for each user and client. See "What the limit counts" and "Rate limiting across replicas" below before scaling horizontally. |
 | `TRUST_PROXY` | `1` | Passed to Express's `trust proxy` setting. Accepts `true`, `false`, a hop count (e.g. `1`), or a comma-separated CIDR/IP allowlist. The default trusts exactly one reverse proxy; see "TRUST_PROXY and rate-limit evasion" below before changing it, and never set it to `true` in production. |
+| `MARKETPLACE_RUN_HOLD_MS` | `45000` | How long `run_marketplace_capability` waits for its run before it returns `done: false` and the key to resume it. Must be a non-negative integer string. Keep it under the shortest client tool-call limit (ChatGPT, reported about 60 seconds). |
 | `MCP_TASKS_ENABLED` | `false` | Set to `true` (the exact string) to let `start_agent_build` return the build as an MCP Task to 2026-07-28 clients that declare `io.modelcontextprotocol/tasks`, and to answer `tasks/get` and `tasks/cancel`. Enable it only against a Control Center that serves `/api/v1/agent-builder/tasks`. While it is on, a legacy `initialize` also lists the extension, but a legacy `tools/call` never creates a task. |
 | `REQUIRE_AUTH` | `true` | Set to `false` to bypass the OAuth Bearer-token requirement on `/mcp`. For local testing only: the connection succeeds, but tools still fail without a valid backend token. |
 
+### Tools follow the Control Center's routes
+
+A tool is useful only if the Control Center behind `SEQUENTUM_API_URL` serves the routes it calls, and older Control Center versions lack some. So the server reads `{SEQUENTUM_API_URL}/swagger/v1/swagger.json` (no credentials) at startup, waiting up to 5 seconds, and again every `CC_ROUTES_REFRESH_MS`. It serves only the tools whose Control Center routes are all listed. Skills and prompts that need a hidden tool are hidden too (the reference skills, which only explain behaviour, are always served), and the server instructions mention only the space actions, and the Marketplace, when they are served.
+
+- **Fail-open.** If the swagger cannot be read before the first success, every tool is served. After a success, a later failed or malformed read keeps the last good set.
+- **Changes reach clients.** Clients with an open subscription get `list_changed` notifications. Other clients see the change when they list again; list results carry a public cache hint of `LIST_CACHE_TTL_MS` (1 hour by default).
+- **Check a deployment** with `GET /health`. Its `controlCenterRoutes` field reports `status` (`ok`, `unchecked` when no read has succeeded yet, or `stale` when the last read failed or the served set lags the latest read), `checkedAt`, `hiddenTools` (each hidden tool with the routes it is missing) and `hiddenSkills`.
+
+### What the limit counts
+
+The server checks the token first, then counts the request:
+
+- **A user's token** counts by user and client together, wherever the requests come from.
+  Users behind one address, such as those of a hosted AI platform, do not share a budget.
+- **A server key** (`client_credentials`) counts by client.
+- **A request whose token could not be checked** counts by IP address. This happens while the
+  signing keys cannot be fetched, and with `REQUIRE_AUTH=false`. So does a verified token that
+  does not identify its user, and one issued for another resource while `MCP_CANONICAL_ORIGIN`
+  is not set.
+- **A missing or rejected token** is not counted. It always gets the `401` challenge, because
+  clients sign in or refresh a token only after a `401`. A token that passes the check still
+  counts when the Control Center then refuses it as revoked.
+
+The log lines the token check writes are capped with the same window and maximum, per IP
+address. The line after the last one is `[MCP] auth=suppressed reason=log-cap first=<outcome>`,
+where `<outcome>` is the first line left out, such as `rejected:expired` or
+`unverifiable:jwks-unreachable`. Logging resumes in the next window.
+
+This limit does not absorb a flood of unauthenticated requests: put that protection, such as a
+web application firewall, in front of the server.
+
 ### Rate limiting across replicas
 
-The rate limiter is per-process and keyed on `req.ip`; it holds no state shared across
-replicas. With the stateless transport there is no session affinity, so a given
-client's requests are not pinned to one replica — in a horizontally scaled deployment
-of N replicas behind a load balancer, the effective cluster-wide ceiling becomes `N ×
-MCP_RATE_LIMIT_MAX` per window, not `MCP_RATE_LIMIT_MAX`. To hold a specific global
-rate, divide `MCP_RATE_LIMIT_MAX` by your replica count.
+The rate limiter is per-process; it holds no state shared across replicas. With the
+stateless transport there is no session affinity, so a given client's requests are not
+pinned to one replica — in a horizontally scaled deployment of N replicas behind a load
+balancer, the effective cluster-wide ceiling becomes `N × MCP_RATE_LIMIT_MAX` per window,
+not `MCP_RATE_LIMIT_MAX`. To hold a specific global rate, divide `MCP_RATE_LIMIT_MAX` by
+your replica count.
 
 ### TRUST_PROXY and rate-limit evasion
 
-The rate limiter keys on `req.ip`, which Express derives from `X-Forwarded-For`
-according to `TRUST_PROXY`. Reverse proxies, including load balancers and tunnels such
-as cloudflared and ngrok, **append** the address they saw to that header rather than
-overwrite it, so its leftmost entries are whatever the client sent and only the
-entries added by your own proxies are trustworthy.
+Requests that count by IP address (see "What the limit counts") and the cap on auth log
+lines use `req.ip`, which Express derives from `X-Forwarded-For` according to
+`TRUST_PROXY`. Reverse proxies, including load balancers and tunnels such as cloudflared
+and ngrok, **append** the address they saw to that header rather than overwrite it, so its
+leftmost entries are whatever the client sent and only the entries added by your own
+proxies are trustworthy.
 
 The default, `TRUST_PROXY=1`, trusts exactly one reverse proxy: Express takes `req.ip`
 from the rightmost entry, the one that proxy wrote. If more proxies sit in front of
@@ -408,11 +451,14 @@ matters.
 
 `TRUST_PROXY=true` trusts every hop, so Express resolves `req.ip` from the
 client-supplied leftmost entry, and a client that simply rotates that header value can
-evade rate limiting entirely. It remains accepted, but only as an explicit opt-in.
+evade both. Requests counted by user or client are not affected. It remains accepted, but
+only as an explicit opt-in, and the server logs a warning at startup. It also warns once if a
+request carries `X-Forwarded-For` while `TRUST_PROXY=false`, if it carries the `Forwarded`
+header, which the server does not read, or if the client address is not an IP address.
 
 **Severity:** this is an abuse/DoS-protection bypass, not an authentication or data
 exposure issue — no account data is exposed, and no tool call succeeds that would
-otherwise be rejected. It only lets a client avoid being rate-limited.
+otherwise be rejected. It only lets a client avoid the per-address limit and the log cap.
 
 ## CORS Origin Allowlist
 

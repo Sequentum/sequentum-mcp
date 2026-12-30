@@ -28,8 +28,13 @@
  *   LIST_CACHE_TTL_MS - Cache-hint freshness (ms) advertised on list-shaped results
  *                  (tools/list, prompts/list, resources/list,
  *                  resources/templates/list) and server/discover.
+ *   CC_ROUTES_REFRESH_MS - How often (ms) the Control Center's swagger is re-read to decide which
+ *                  tools are served (default 300000, minimum 60000,
+ *                  maximum 2147483647).
+ *   MARKETPLACE_RUN_HOLD_MS - How long (ms) run_marketplace_capability waits for its run before
+ *                  it returns done: false and the idempotency key to resume it (default 45000).
  *   MCP_RATE_LIMIT_WINDOW_MS - Rate-limit window (ms) for the /mcp endpoint.
- *   MCP_RATE_LIMIT_MAX - Max requests per window per IP for the /mcp endpoint.
+ *   MCP_RATE_LIMIT_MAX - Max requests per window for the /mcp endpoint, for each user and client.
  *   TRUST_PROXY - Express 'trust proxy' setting (default 1): 'true'/'false', a hop count, or a
  *                  comma-separated CIDR/IP allowlist of trusted reverse proxies.
  *   ALLOWED_ORIGINS - Comma-separated list of additional exact-match Origins to

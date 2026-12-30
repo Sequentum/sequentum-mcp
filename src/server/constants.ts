@@ -83,6 +83,19 @@ export function parseListCacheTtlMs(raw: string | undefined): number {
 export const LIST_CACHE_TTL_MS = parseListCacheTtlMs(process.env.LIST_CACHE_TTL_MS);
 
 /**
+ * How often the Control Center's swagger is re-read to decide which tools are served.
+ * Override with CC_ROUTES_REFRESH_MS.
+ */
+export const CC_ROUTES_REFRESH_MS = parseStrictNonNegativeInt("CC_ROUTES_REFRESH_MS", process.env.CC_ROUTES_REFRESH_MS, 300_000);
+
+/**
+ * How long run_marketplace_capability waits for its run before it returns "still running" (ms).
+ * Under the shortest client tool-call limit, like BUILD_HOLD_DEFAULT_S.
+ * Override with MARKETPLACE_RUN_HOLD_MS.
+ */
+export const MARKETPLACE_RUN_HOLD_MS = parseStrictNonNegativeInt("MARKETPLACE_RUN_HOLD_MS", process.env.MARKETPLACE_RUN_HOLD_MS, 45_000);
+
+/**
  * Parse the MCP_TASKS_ENABLED flag. Only the exact string "true" enables it;
  * anything else, including unset, "1" and "TRUE", leaves it off.
  */
@@ -123,7 +136,11 @@ export function parseRateLimitMax(raw: string | undefined): number {
 }
 
 /**
- * Rate-limit window (ms) and max requests per window, per process, per IP.
+ * Rate-limit window (ms) and max requests per window, per process, for each user and client.
+ *
+ * `rateLimitKey` in rate-limit.ts holds the exact rule: server keys count by client, and requests
+ * whose token could not be checked count by IP address. A request the token check rejects is not
+ * counted. The same two values cap the log lines the token check writes for each address.
  *
  * Without session affinity a client's requests scatter across pods and each
  * pod keeps its own in-process counter, so the cluster-wide ceiling becomes

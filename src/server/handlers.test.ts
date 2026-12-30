@@ -18,7 +18,11 @@ import {
   SERVER_INSTRUCTIONS,
   SUFFICIENCY_POLICY,
   SUFFICIENCY_REQUIREMENTS,
+  serverCapabilitySummary,
+  serverInstructions,
 } from "./policies.js";
+import { computeAvailability, type Availability } from "./availability.js";
+import { routeKeysFromSwagger, swaggerFromRouteList } from "./cc-routes.js";
 import {
   ApiRequestError,
   AuthenticationError,
@@ -27,7 +31,7 @@ import {
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { SequentumApiClient } from "../api/api-client.js";
 import { toolDispatch } from "./tools/index.js";
-import { REFERENCE_SKILLS, SKILLS_ROOT, loadWorkflowSkills } from "./skills.js";
+import { REFERENCE_SKILLS, SKILLS_ROOT, loadWorkflowSkills, type WorkflowSkills } from "./skills.js";
 import {
   SKILLS_EXTENSION_ID,
   SKILLS_GET_METHOD,
@@ -296,7 +300,7 @@ describe("tool annotations", () => {
 
   it("every read-only tool has idempotentHint: true", () => {
     const readOnlyTools = tools.filter((t) => t.annotations?.readOnlyHint === true);
-    expect(readOnlyTools.length).toBe(30);
+    expect(readOnlyTools.length).toBe(34);
     for (const tool of readOnlyTools) {
       expect(
         tool.annotations?.idempotentHint,
@@ -334,6 +338,8 @@ describe("tool annotations", () => {
     start_agent:       true,
     start_agent_build: true,
     run_space_agents:  true,
+    // Runs a Marketplace agent against an external website.
+    run_marketplace_capability: true,
     // Closed-world: mutate Sequentum's internal state only.
     stop_agent:             false,
     kill_agent:             false,
@@ -358,6 +364,7 @@ describe("tool annotations", () => {
     delete_run:             true,
     delete_agent_schedule:  true,
     start_agent:            false,
+    run_marketplace_capability: false, // starts a run; changes and deletes nothing
     stop_agent:             false,
     restore_agent_version:  false,
     create_agent_schedule:  false,
@@ -391,6 +398,7 @@ describe("tool annotations", () => {
     stop_agent_build:       true,  // description: no effect once the session is terminal
     // Each call creates something new, or escalates.
     start_agent:            false, // creates a new run per call
+    run_marketplace_capability: false, // without its idempotencyKey a repeat starts another run
     kill_agent:             false, // description: 1st call graceful stop, 2nd forces termination
     restore_agent_version:  false, // each restore creates a new version record
     create_agent_schedule:  false, // creates a new schedule per call
@@ -1555,7 +1563,7 @@ describe("tool registration invariants", () => {
 // ==========================================
 
 describe("createMcpServer via SDK v2", () => {
-  it("advertises all 47 tools in declaration order, with annotations intact", async () => {
+  it("advertises all 52 tools in declaration order, with annotations intact", async () => {
     const apiClient = {} as unknown as SequentumApiClient;
     const server = createMcpServer(apiClient, "9.9.9", skills);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -1564,7 +1572,7 @@ describe("createMcpServer via SDK v2", () => {
 
     try {
       const result = await client.listTools();
-      expect(result.tools).toHaveLength(47);
+      expect(result.tools).toHaveLength(52);
       expect(result.tools.map((t) => t.name)).toEqual(tools.map((t) => t.name));
 
       // Annotations must survive registration — a hard directory review requirement.
@@ -1616,7 +1624,7 @@ describe("createMcpServer via SDK v2", () => {
 
     try {
       const result = await client.listTools();
-      expect(result.tools).toHaveLength(47);
+      expect(result.tools).toHaveLength(52);
       for (const listed of result.tools) {
         expect(listed.title, `${listed.name} is missing a top-level title`).toBeTruthy();
         expect(
@@ -2069,15 +2077,21 @@ describe("destructive tool confirmation", () => {
 // Policy Wiring Regression Tests
 // ==========================================
 
+/** The sufficiency policy asks for a target URL, which a Marketplace run does not have. */
+const MARKETPLACE_PARAGRAPH =
+  "For run_marketplace_capability the required details are instead the provider, the capability and each of its required inputs.";
+
 describe("policy wiring", () => {
-  it("SERVER_INSTRUCTIONS is the capability summary, a blank line, then SUFFICIENCY_POLICY verbatim", () => {
-    expect(SERVER_INSTRUCTIONS).toBe(`${SERVER_CAPABILITY_SUMMARY}\n\n${SUFFICIENCY_POLICY}`);
+  it("SERVER_INSTRUCTIONS is the capability summary, SUFFICIENCY_POLICY verbatim, then the Marketplace's own details", () => {
+    expect(SERVER_INSTRUCTIONS).toBe(
+      `${SERVER_CAPABILITY_SUMMARY}\n\n${SUFFICIENCY_POLICY}\n\n${MARKETPLACE_PARAGRAPH}`
+    );
     expect(SERVER_INSTRUCTIONS.startsWith(SERVER_CAPABILITY_SUMMARY)).toBe(true);
     expect(SERVER_INSTRUCTIONS).toContain(SUFFICIENCY_POLICY);
   });
 
   it("the capability summary names every domain the server covers and gives no behavioural direction", () => {
-    for (const domain of ["agents", "runs", "schedules", "spaces", "credits", "files", "Agent Builder"]) {
+    for (const domain of ["agents", "runs", "schedules", "spaces", "credits", "files", "Agent Builder", "Marketplace"]) {
       expect(SERVER_CAPABILITY_SUMMARY).toContain(domain);
     }
     expect(SERVER_CAPABILITY_SUMMARY).toMatch(/spaces \(folders of agents\)[^.]*creat[^.]*renam[^.]*mov/);
@@ -2163,6 +2177,206 @@ describe("policy wiring", () => {
       text,
       "inspect-agent-draft does not call start_agent_build, so it should not carry the prompt-handling guardrail"
     ).not.toContain(PROMPT_HANDLING_POLICY);
+  });
+});
+
+// ==========================================
+// Availability
+// ==========================================
+
+function availabilityFor(fixture: string): Availability {
+  const list = JSON.parse(readFileSync(`tests/fixtures/control-center-routes/${fixture}.json`, "utf8")) as string[];
+  return computeAvailability(routeKeysFromSwagger(swaggerFromRouteList(list)));
+}
+
+const SPACE_ACTION_TOOLS = ["create_space", "rename_space", "move_agents_to_space"] as const;
+
+describe("serverCapabilitySummary", () => {
+  const servedOnly = (...served: string[]) => (name: string) =>
+    !(SPACE_ACTION_TOOLS as readonly string[]).includes(name) || served.includes(name);
+
+  it("names every space action when every space tool is served", () => {
+    expect(SERVER_CAPABILITY_SUMMARY).toContain(
+      "spaces (folders of agents), including creating and renaming them and moving agents into them, credits"
+    );
+    expect(serverCapabilitySummary(servedOnly(...SPACE_ACTION_TOOLS))).toBe(SERVER_CAPABILITY_SUMMARY);
+  });
+
+  it("offers the Marketplace only when run_marketplace_capability is served", () => {
+    expect(SERVER_CAPABILITY_SUMMARY).toMatch(
+      /, builds new agents from a natural-language prompt with Agent Builder, and finds and runs ready-made data products from the Sequentum Marketplace\.$/
+    );
+    const hidden = (name: string) => name !== "run_marketplace_capability";
+    expect(serverCapabilitySummary(hidden)).toMatch(
+      /, and builds new agents from a natural-language prompt with Agent Builder\.$/
+    );
+    expect(serverInstructions(hidden)).toBe(`${serverCapabilitySummary(hidden)}\n\n${SUFFICIENCY_POLICY}`);
+    expect(serverInstructions(hidden)).not.toMatch(/marketplace/i);
+  });
+
+  it("drops the clause when no space action is served", () => {
+    const summary = serverCapabilitySummary(servedOnly());
+    expect(summary).toContain("spaces (folders of agents), credits (balance, history and spending reports)");
+    expect(summary).not.toMatch(/including|creating|renaming|moving/);
+    expect(serverInstructions(servedOnly())).toBe(`${summary}\n\n${SUFFICIENCY_POLICY}\n\n${MARKETPLACE_PARAGRAPH}`);
+  });
+
+  it.each([
+    ["create_space", "spaces (folders of agents), including creating them, credits"],
+    ["rename_space", "spaces (folders of agents), including renaming them, credits"],
+    ["move_agents_to_space", "spaces (folders of agents), including moving agents into them, credits"],
+  ])("names only %s when it is the one served", (tool, clause) => {
+    expect(serverCapabilitySummary(servedOnly(tool))).toContain(clause);
+  });
+
+  it("introduces spaces once and says folder only there, whichever space actions are served", () => {
+    for (let mask = 0; mask < 2 ** SPACE_ACTION_TOOLS.length; mask++) {
+      const served = SPACE_ACTION_TOOLS.filter((_, i) => mask & (1 << i));
+      const summary = serverCapabilitySummary(servedOnly(...served));
+      expect(summary).toContain("spaces (folders of agents)");
+      expect(summary.match(/folder/g)).toHaveLength(1);
+    }
+  });
+
+  it("joins creating and renaming without the move action", () => {
+    expect(serverCapabilitySummary(servedOnly("create_space", "rename_space"))).toContain(
+      "spaces (folders of agents), including creating and renaming them, credits"
+    );
+  });
+
+  it("joins one verb with the move action", () => {
+    expect(serverCapabilitySummary(servedOnly("create_space", "move_agents_to_space"))).toContain(
+      "spaces (folders of agents), including creating them and moving agents into them, credits"
+    );
+  });
+});
+
+describe("createMcpServer with an availability", () => {
+  const prod = availabilityFor("prod-2026-12-15");
+  let prodSkills: WorkflowSkills;
+  let client: Client;
+
+  beforeEach(async () => {
+    prodSkills = await loadWorkflowSkills(undefined, undefined, undefined, prod);
+    const server = createMcpServer(makeMinimalMockClient(), "test", prodSkills, { availability: prod });
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    client = new Client({ name: "availability-test-client", version: "1.0" });
+    await client.connect(clientTransport);
+  });
+
+  afterEach(async () => {
+    await client.close();
+  });
+
+  it("does not list the tools the Control Center lacks routes for", async () => {
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    for (const hidden of ["create_space", "rename_space", "move_agents_to_space", "rename_agent"]) {
+      expect(names).not.toContain(hidden);
+    }
+    expect(names).toContain("list_spaces");
+    expect(names).toHaveLength(tools.length - prod.hiddenTools.size);
+  });
+
+  it("does not list the prompts of hidden skills", async () => {
+    const names = (await client.listPrompts()).prompts.map((p) => p.name);
+    expect(names).not.toContain("organize-agents");
+    expect(names).not.toContain("rename-agents");
+    expect(names).toHaveLength(prompts.length - prodSkills.hidden.size);
+  });
+
+  it("does not promise to create a space in a prompt argument when create_space is hidden", async () => {
+    const spaceName = (await client.listPrompts()).prompts
+      .find((p) => p.name === "build-agent-from-prompt")
+      ?.arguments?.find((a) => a.name === "spaceName");
+    expect(spaceName?.description).toContain("existing space (a folder of agents)");
+    expect(spaceName?.description).toContain("Personal agents");
+    expect(spaceName?.description).not.toMatch(/created/);
+  });
+
+  it("leaves the hidden space actions out of the instructions", () => {
+    const instructions = client.getInstructions();
+    expect(instructions).toBe(serverInstructions(prod.isToolServed));
+    expect(instructions).toContain("spaces (folders of agents), credits");
+    expect(instructions).not.toContain("creating");
+  });
+
+  it("answers a call to a hidden tool with the SDK's unknown-tool error", async () => {
+    const outcome = await client.callTool({ name: "create_space", arguments: { name: "Reports" } }).then(
+      (result) => JSON.stringify(result),
+      (error: unknown) => String(error)
+    );
+    expect(outcome).toContain("Tool create_space not found");
+  });
+
+  it("serves server/discover instructions without the hidden actions", async () => {
+    const handler = createSequentumMcpHandler("https://api.example.test", "9.9.9", skills, {
+      surface: () => ({ availability: prod, skills: prodSkills }),
+    });
+    try {
+      const res = await handler.fetch(
+        new Request("http://localhost/mcp", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            "Mcp-Method": "server/discover",
+            "Mcp-Protocol-Version": "2026-07-28",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "server/discover",
+            params: {
+              _meta: {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": { name: "test", version: "1.0.0" },
+                "io.modelcontextprotocol/clientCapabilities": {},
+              },
+            },
+          }),
+        })
+      );
+      const body = JSON.parse((await res.text()).replace(/^event: message\ndata: /, ""));
+      expect(body.result.instructions).toBe(serverInstructions(prod.isToolServed));
+      expect(body.result.instructions).not.toContain("creating");
+    } finally {
+      await handler.close();
+    }
+  });
+});
+
+describe("DEBUG logging", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it("does not log the inputs of a Marketplace run", async () => {
+    // DEBUG is read when the module loads, so the server is loaded again with it on.
+    vi.stubEnv("DEBUG", "1");
+    vi.resetModules();
+    const { createMcpServer: createWithDebug } = await import("./handlers.js");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const runMarketplaceCapability = vi.fn().mockResolvedValue({ status: "Succeeded" });
+    const server = createWithDebug({ runMarketplaceCapability } as unknown as SequentumApiClient, "test", skills);
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: "debug-test-client", version: "1.0" });
+    await client.connect(clientTransport);
+    try {
+      await client.callTool({
+        name: "run_marketplace_capability",
+        arguments: { provider: "example-auctions", capability: "cars/auction", inputs: { lot: "private-lot" } },
+      });
+    } finally {
+      await client.close();
+    }
+    const text = logged.mock.calls.flat().join("\n");
+    expect(text).toContain("Tool called: run_marketplace_capability");
+    expect(text).toContain("[REDACTED]");
+    expect(text).not.toContain("private-lot");
   });
 });
 

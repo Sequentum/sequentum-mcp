@@ -19,7 +19,8 @@ this check uses live ones.
 3. Starts the built server in process, pointed at `https://dashboard-qa.sequentum.com`.
 4. Discovers ids (an agent with runs, a run with files, a space, a schedule) and calls every
    read-only tool that has an output schema, except `get_agent_build_status`, which is skipped:
-   it needs a build session, and creating one is a write.
+   it needs a build session, and creating one is a write. The Marketplace tools are skipped too,
+   because the Marketplace is off in QA.
 5. Prints one row per call (a tool called more than once gets a row each time), plus a SKIPPED
    row for any read-only tool it did not call, and exits non-zero on any SCHEMA FAIL.
 

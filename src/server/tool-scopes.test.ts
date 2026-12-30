@@ -23,6 +23,10 @@ const EXPECTED_TOOL_SCOPES: Record<string, readonly string[]> = {
     "list_agent_schedules",
     "get_agent_schedule",
     "get_agent_build_status",
+    "search_marketplace",
+    "list_marketplace_providers",
+    "get_marketplace_provider",
+    "get_marketplace_call",
   ]),
   ...forEach("agents:write", [
     "start_agent",
@@ -37,6 +41,7 @@ const EXPECTED_TOOL_SCOPES: Record<string, readonly string[]> = {
     "disable_agent_schedule",
     "stop_agent_build",
     "rename_agent",
+    "run_marketplace_capability",
   ]),
   ...forEach("runs:read", [
     "get_agent_runs",
@@ -66,8 +71,8 @@ const EXPECTED_TOOL_SCOPES: Record<string, readonly string[]> = {
     "get_agent_cost_breakdown",
     "get_agent_runs_cost",
   ]),
-  // Starts the session (agents:write), polls its status (agents:read), and stops it on
-  // cancel (agents:write): the one tool that needs two scopes.
+  // Starts the session (agents:write) and polls its status (agents:read): the one tool that
+  // needs two scopes.
   start_agent_build: ["agents:read", "agents:write"],
 };
 

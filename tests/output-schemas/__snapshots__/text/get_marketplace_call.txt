@@ -1,0 +1,23 @@
+{
+  "id": "0123456789abcdef0123456789abcdef",
+  "provider": "example-auctions",
+  "capability": "cars/auction",
+  "options": {
+    "lot": "A-1"
+  },
+  "priceCents": 1,
+  "status": "Succeeded",
+  "data": [
+    {
+      "lot": "A-1",
+      "bid": 1200
+    }
+  ],
+  "rowsReturned": 1,
+  "error": null,
+  "created": "2026-09-30T14:03:11.123456Z",
+  "completed": "2026-09-30T14:05:42.654321Z",
+  "chargedCents": 1,
+  "release": "example-auctions/cars/auction@r1",
+  "releaseWithdrawn": false
+}

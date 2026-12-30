@@ -7,6 +7,7 @@
  * there is no session state on this server at all.
  */
 
+import { isIP } from "node:net";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import express, { NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
@@ -14,13 +15,22 @@ import { buildAuthChallenge } from "../utils/oauth-metadata.js";
 import { buildAllowedOrigins, isAllowedOrigin } from "./cors.js";
 import { LANDING_PAGE_CSP, renderLandingPage } from "./landing-page.js";
 import { API_CONTENT_SECURITY_POLICY } from "./csp.js";
-import { MCP_RATE_LIMIT_MAX, MCP_RATE_LIMIT_WINDOW_MS, MCP_TASKS_ENABLED, RATE_LIMIT_ERROR_CODE } from "./constants.js";
+import {
+  CC_ROUTES_REFRESH_MS,
+  MCP_RATE_LIMIT_MAX,
+  MCP_RATE_LIMIT_WINDOW_MS,
+  MCP_TASKS_ENABLED,
+  RATE_LIMIT_ERROR_CODE,
+} from "./constants.js";
 import { createJwksCache, type JwksKeySource } from "../utils/jwks-cache.js";
 import { createResourceScopesSource, type ResourceScopesSource } from "../utils/resource-scopes.js";
+import { createControlCenterRoutesSource, type ControlCenterRoutesSource } from "../utils/control-center-routes.js";
+import { createLogCap, rateLimitKey, type LogDecision } from "./rate-limit.js";
 import { validateToken, type Claims } from "../utils/token-validator.js";
 import type { AuthInfo } from "@modelcontextprotocol/server";
-import { createSequentumMcpHandler, loggable } from "./mcp-handler.js";
-import { loadWorkflowSkills } from "./skills.js";
+import { createSequentumMcpHandler, loggable, type ServedSurface } from "./mcp-handler.js";
+import { loadWorkflowSkills, type WorkflowSkills } from "./skills.js";
+import { ALL_TOOLS_SERVED, type Availability } from "./availability.js";
 import { runWithUpstreamAuth } from "../api/upstream-auth.js";
 import glamaClaim from "./well-known/glama.json" with { type: "json" };
 
@@ -115,6 +125,10 @@ function installSignalHandlersOnce(): void {
 
   process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
   process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+}
+
+function sameBodies(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
+  return a.size === b.size && [...a].every(([name, body]) => b.get(name) === body);
 }
 
 /**
@@ -257,9 +271,10 @@ export function auditCanonicalOrigin(): void {
 }
 
 /**
- * One line per token rejection, in the `key=value` shape used by mcp-handler's
- * era log. Never emits the token: a truncated `kid` and the verified `token_type`
- * claim are the only token-derived values here.
+ * Write one token outcome, in the `key=value` shape used by mcp-handler's era log. The auth
+ * gate calls it through the log cap; the upstream-revoked line is not capped. Never emits the
+ * token: a truncated `kid` and the verified `token_type` claim are the only token-derived
+ * values here.
  */
 function logAuthOutcome(
   req: Request,
@@ -280,7 +295,18 @@ function logAuthOutcome(
   console.error(parts.join(" "));
 }
 
-type AuthGateResult = { ok: false } | { ok: true; tokenType?: string; kid?: string };
+interface AuthorizedGate {
+  ok: true;
+  /** What the rate limiter counts this request by; see `rateLimitKey`. */
+  limitKey: string;
+  tokenType?: string;
+  kid?: string;
+}
+
+type AuthGateResult = { ok: false } | AuthorizedGate;
+
+/** The gate result `authGate` stored for the handlers after it. */
+const authorizedGate = (res: Response): AuthorizedGate => res.locals.mcpGate;
 
 /**
  * Shared auth gate for POST and GET /mcp.
@@ -291,20 +317,43 @@ type AuthGateResult = { ok: false } | { ok: true; tokenType?: string; kid?: stri
  *
  * `tokenType` and `kid` come only from a verified token. The pass-through paths
  * (unverifiable, REQUIRE_AUTH=false) carry neither, so an upstream revocation on
- * them keeps today's tool result instead of turning into a 401.
+ * them keeps today's tool result instead of turning into a 401. For the same reason those
+ * paths are rate-limited by address: nothing in an unchecked token can be trusted as a key.
+ *
+ * It runs before the rate limiter, so its log lines go through `logCap`; the answer never
+ * depends on the cap.
  */
-async function passesAuthGate(req: Request, res: Response, keys: JwksKeySource): Promise<AuthGateResult> {
+async function passesAuthGate(
+  req: Request,
+  res: Response,
+  keys: JwksKeySource,
+  logCap: (ip: string | undefined) => LogDecision
+): Promise<AuthGateResult> {
+  // The notice names the line it replaces, so an operator can tell a flood of bad tokens
+  // from tokens that could not be checked.
+  const capped = (outcome: string, reason: string, writeLine: () => void): void => {
+    const decision = logCap(req.ip);
+    if (decision === "log") writeLine();
+    else if (decision === "notice") {
+      console.error(`[MCP] auth=suppressed reason=log-cap first=${outcome}:${reason}`);
+    }
+  };
+  const logCapped = (outcome: string, reason: string, kid?: string, exp?: number): void =>
+    capped(outcome, reason, () => logAuthOutcome(req, outcome, reason, kid, exp));
+  const countedByAddress = (): AuthorizedGate => ({ ok: true, limitKey: rateLimitKey(req.ip) });
   const requireAuth = process.env.REQUIRE_AUTH !== "false";
   const token = extractBearerToken(req);
 
   if (requireAuth && !token) {
     sendAuthChallenge(req, res);
-    console.error("[MCP] 401 - Authentication required, no Bearer token provided");
+    capped("rejected", "no-token", () =>
+      console.error("[MCP] 401 - Authentication required, no Bearer token provided")
+    );
     return { ok: false };
   }
 
   // REQUIRE_AUTH=false is the test escape hatch: no token gate, no validation.
-  if (!requireAuth || !token) return { ok: true };
+  if (!requireAuth || !token) return countedByAddress();
 
   const verdict = await validateToken(token, getMcpServerOrigin(req), keys);
 
@@ -313,10 +362,10 @@ async function passesAuthGate(req: Request, res: Response, keys: JwksKeySource):
     // so rejecting adds no security and would lock out every user whose Host differs
     // from the public origin. Degrade to pass-through, as before enforcement existed.
     if (verdict.reason === "wrong-audience" && configuredOrigin() === null) {
-      logAuthOutcome(req, "unverifiable", verdict.reason, verdict.kid);
-      return { ok: true };
+      logCapped("unverifiable", verdict.reason, verdict.kid);
+      return countedByAddress();
     }
-    logAuthOutcome(req, "rejected", verdict.reason, verdict.kid, verdict.exp);
+    logCapped("rejected", verdict.reason, verdict.kid, verdict.exp);
     sendAuthChallenge(req, res);
     return { ok: false };
   }
@@ -324,12 +373,17 @@ async function passesAuthGate(req: Request, res: Response, keys: JwksKeySource):
   if (verdict.kind === "unverifiable") {
     // Degraded to pass-through; the API stays the authority. A sustained run of
     // these means validation is silently off and needs attention.
-    logAuthOutcome(req, "unverifiable", verdict.reason, verdict.kid);
-    return { ok: true };
+    logCapped("unverifiable", verdict.reason, verdict.kid);
+    return countedByAddress();
   }
 
   attachAuthInfo(req, token, verdict.claims);
-  return { ok: true, tokenType: verdict.claims.tokenType, kid: verdict.claims.kid };
+  return {
+    ok: true,
+    limitKey: rateLimitKey(req.ip, verdict.claims),
+    tokenType: verdict.claims.tokenType,
+    kid: verdict.claims.kid,
+  };
 }
 
 /**
@@ -340,7 +394,7 @@ async function passesAuthGate(req: Request, res: Response, keys: JwksKeySource):
 function handleAuthorized(
   req: Request,
   res: Response,
-  gate: { tokenType?: string; kid?: string },
+  gate: AuthorizedGate,
   nodeHandler: ReturnType<typeof toNodeHandler>
 ): Promise<void> {
   return runWithUpstreamAuth(
@@ -427,13 +481,14 @@ const DEFAULT_TRUST_PROXY = 1;
  *
  * Defaults to `1`: trust exactly one reverse proxy. Express then resolves
  * `req.ip` from the rightmost X-Forwarded-For entry, the one that proxy wrote,
- * so a client cannot choose the address the rate limiter keys on. Set a larger
+ * so a client cannot choose the address its unchecked requests are counted by. Set a larger
  * hop count or an allowlist when more proxies sit in front of the server.
  *
  * `true` remains available as an explicit opt-in, with a known weakness: it
  * trusts every hop, so `req.ip` becomes the client-supplied leftmost
- * X-Forwarded-For entry and a client that rotates that header evades the rate
- * limiter. Proxies append to the header rather than replace it, so running
+ * X-Forwarded-For entry and a client that rotates that header evades the
+ * per-address limit and the auth log cap. Requests counted by user or client are
+ * not affected. Proxies append to the header rather than replace it, so running
  * behind one does not help.
  */
 export function parseTrustProxy(raw: string | undefined): boolean | number | string {
@@ -458,9 +513,19 @@ export function parseTrustProxy(raw: string | undefined): boolean | number | str
  * proxy-addr cannot parse, so an unparseable value left uncaught kills startup. Since we
  * cannot reliably out-guess that parser, catch it here: warn loudly and fall back to the
  * default, so a typo neither stops the server nor reopens the rate-limit bypass.
+ *
+ * `true` gets a warning here because express-rate-limit gives its own only with its default
+ * key, which /mcp replaces.
  */
 export function applyTrustProxy(app: express.Application, raw: string | undefined): void {
   const value = parseTrustProxy(raw);
+  if (value === true) {
+    console.error(
+      "[MCP] Warning: TRUST_PROXY=true trusts every X-Forwarded-For entry, so a client can choose " +
+        "the address it is counted by and evade the per-address rate limit and the auth log cap. " +
+        "Set it to the number of proxies in front of the server."
+    );
+  }
   try {
     app.set("trust proxy", value);
   } catch (err) {
@@ -472,6 +537,40 @@ export function applyTrustProxy(app: express.Application, raw: string | undefine
     );
     app.set("trust proxy", DEFAULT_TRUST_PROXY);
   }
+}
+
+/**
+ * Warn once when requests are counted by the wrong address because of the proxy setup.
+ * express-rate-limit has these checks too, but runs them only with its default key, which
+ * /mcp replaces.
+ */
+function createAddressCheck(): (req: Request) => void {
+  let warned = false;
+  const warn = (problem: string): void => {
+    warned = true;
+    console.error(`[MCP] Warning: ${problem}`);
+  };
+  return (req) => {
+    if (warned) return;
+    if (req.app.get("trust proxy") === false && req.get("x-forwarded-for") !== undefined) {
+      warn(
+        "TRUST_PROXY=false, but a request carried X-Forwarded-For. If a proxy sits in front of the " +
+          "server, everyone behind it is counted by the proxy's address; set TRUST_PROXY to the " +
+          "number of proxies."
+      );
+    } else if (req.get("forwarded") !== undefined && req.ip === req.socket.remoteAddress) {
+      warn(
+        "a request carried a Forwarded header, which this server does not read. If a proxy sits in " +
+          "front of the server, everyone behind it is counted by the proxy's address; make the proxy " +
+          "write X-Forwarded-For."
+      );
+    } else if (req.ip !== undefined && isIP(req.ip) === 0) {
+      warn(
+        `the client address ${loggable(req.ip)} is not an IP address, so the per-address rate limit ` +
+          "and the auth log cap may not work. Check what the proxy writes to X-Forwarded-For."
+      );
+    }
+  };
 }
 
 /**
@@ -521,6 +620,10 @@ export function handleGlamaClaim(_req: Request, res: Response): void {
  * @param options.tasksEnabled - Serve MCP Tasks for start_agent_build. Defaults to
  *   MCP_TASKS_ENABLED. Reported on /health and in the startup line, so a deployment's
  *   setting can be checked without reading its environment.
+ * @param options.controlCenterRoutes - Which Control Center routes exist: tools whose
+ *   routes are missing, and the skills and prompts that need them, are not served. Defaults to
+ *   `createControlCenterRoutesSource(apiBaseUrl)`, which reads the Control Center's swagger.
+ *   Tests inject a stub to avoid network I/O.
  */
 export async function startHttpServer(
   apiBaseUrl: string,
@@ -528,7 +631,11 @@ export async function startHttpServer(
   version: string,
   httpPort: number,
   httpHost: string,
-  options: { resourceScopes?: ResourceScopesSource; tasksEnabled?: boolean } = {}
+  options: {
+    resourceScopes?: ResourceScopesSource;
+    tasksEnabled?: boolean;
+    controlCenterRoutes?: ControlCenterRoutesSource;
+  } = {}
 ): Promise<import("node:http").Server> {
   const tasksEnabled = options.tasksEnabled ?? MCP_TASKS_ENABLED;
   const app = express();
@@ -541,6 +648,12 @@ export async function startHttpServer(
   // getScopes() falls back to SUPPORTED_SCOPES until this (or a later background refresh)
   // succeeds.
   void resourceScopes.refresh();
+  const routes =
+    options.controlCenterRoutes ?? createControlCenterRoutesSource(apiBaseUrl, { refreshMs: CC_ROUTES_REFRESH_MS });
+  // Awaited, unlike the scopes above: the first request must already see only the tools this
+  // Control Center supports. Bounded by the fetch timeout; refresh() never rejects, and a
+  // failed read leaves every tool served.
+  const routesChecked = routes.refresh();
 
   // Trust X-Forwarded-Proto from reverse proxies (cloudflared, ngrok, etc.)
   // This ensures req.protocol returns 'https' when behind a TLS-terminating proxy.
@@ -625,27 +738,6 @@ export async function startHttpServer(
     next();
   });
 
-  // Rate limiting middleware — protects the MCP server from being flooded.
-  // Applied to /mcp endpoints only (health, well-known are not rate-limited).
-  //
-  // Per-process, per-IP. With no session affinity a client's requests spread
-  // across pods, so the cluster-wide ceiling is (pod count x max). Divide
-  // MCP_RATE_LIMIT_MAX by the replica count to hold a given global rate.
-  // Intentionally not backed by a shared store: that would restore the
-  // cross-request state this migration removed.
-  const mcpRateLimiter = rateLimit({
-    windowMs: MCP_RATE_LIMIT_WINDOW_MS,
-    max: MCP_RATE_LIMIT_MAX,
-    standardHeaders: true,       // Return rate limit info in RateLimit-* headers
-    legacyHeaders: false,
-    message: {
-      jsonrpc: "2.0",
-      error: { code: RATE_LIMIT_ERROR_CODE, message: "Too many requests. Please slow down." },
-      id: null,
-    },
-  });
-  app.use("/mcp", mcpRateLimiter);
-
   // Human-facing landing page for the bare origin.
   //
   // This origin is the RFC 9728 `resource` identifier the server advertises, and an
@@ -700,7 +792,24 @@ export async function startHttpServer(
   app.get("/health", (_req: Request, res: Response) => {
     // `tasks` says whether MCP Tasks are switched on here (MCP_TASKS_ENABLED). It is a
     // feature switch, not a secret, and it is the one-request way to check a deployment.
-    res.json({ status: "ok", version, transport: "streamable-http", tasks: tasksEnabled });
+    // `controlCenterRoutes` says what this instance hides and why; routes come from the
+    // Control Center's public swagger, so nothing here is secret either. hiddenTools and
+    // hiddenSkills describe what is served; when that has not yet been, or could not be, rebuilt
+    // for the latest read, the status says "stale".
+    const checked = routes.status();
+    const surfaceBehind = surface.availability.key !== routes.availability().key;
+    res.json({
+      status: "ok",
+      version,
+      transport: "streamable-http",
+      tasks: tasksEnabled,
+      controlCenterRoutes: {
+        status: surfaceBehind ? "stale" : checked.status,
+        checkedAt: checked.checkedAt,
+        hiddenTools: Object.fromEntries(surface.availability.hiddenTools),
+        hiddenSkills: [...surface.skills.hidden].sort(),
+      },
+    });
   });
 
   // RFC 8414 authorization-server metadata belongs to the authorization server, not
@@ -808,11 +917,56 @@ export async function startHttpServer(
   // The stateless protocol handler: one McpServer and one API client per
   // request. Any `Mcp-Session-Id` a mid-flight client still sends is ignored by
   // construction, so a rolling deploy does not break in-progress clients.
-  // Loaded once per server; a missing or invalid skills folder fails startup here.
-  const skills = await loadWorkflowSkills();
+  // Skills per availability state, built once each (in practice two or three states ever), so a
+  // route set that flips back reuses its catalog. The all-served load always runs first: it
+  // validates every skill, hidden ones included, so a missing or invalid skills folder fails
+  // startup here whatever the Control Center serves.
+  const skillsByAvailability = new Map<string, Promise<WorkflowSkills>>();
+  const skillsFor = (availability: Availability): Promise<WorkflowSkills> => {
+    let loaded = skillsByAvailability.get(availability.key);
+    if (!loaded) {
+      loaded = loadWorkflowSkills(undefined, undefined, undefined, availability);
+      // A failed load is not cached, so the next change tries again.
+      loaded.catch(() => skillsByAvailability.delete(availability.key));
+      skillsByAvailability.set(availability.key, loaded);
+    }
+    return loaded;
+  };
+  const allSkills = await skillsFor(ALL_TOOLS_SERVED);
+  await routesChecked;
+  const initialAvailability = routes.availability();
+  let surface: ServedSurface = { availability: initialAvailability, skills: await skillsFor(initialAvailability) };
   // The issuer is the Control Center's public origin: build results link to it, never to apiBaseUrl,
   // which can be an internal host.
-  const mcpHandler = createSequentumMcpHandler(apiBaseUrl, version, skills, { tasksEnabled, controlCenterUrl: issuer });
+  const mcpHandler = createSequentumMcpHandler(apiBaseUrl, version, allSkills, {
+    tasksEnabled,
+    controlCenterUrl: issuer,
+    surface: () => surface,
+  });
+
+  // A later refresh that changes the hidden tools swaps the surface for the next request and tells
+  // the open subscriptions: tools always, prompts and resources (the skill:// files) only when a
+  // skill was hidden, shown or reworded for the new tools. The first fetch above sent nothing: no one was subscribed yet.
+  routes.start((next) => {
+    skillsFor(next).then(
+      (skills) => {
+        // A newer change landed while this one loaded: that one swaps the surface instead.
+        if (routes.availability().key !== next.key) return;
+        const previous = surface;
+        surface = { availability: next, skills };
+        console.error(`[cc-routes] hidden skills: ${[...skills.hidden].sort().join(", ") || "none"}`);
+        mcpHandler.notify.toolsChanged();
+        if (!sameBodies(previous.skills.bodies, skills.bodies)) {
+          mcpHandler.notify.promptsChanged();
+          mcpHandler.notify.resourcesChanged();
+        }
+      },
+      (error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`[cc-routes] could not build the skills for hidden tools ${next.key || "none"}: ${reason}; keeping the current surface`);
+      }
+    );
+  });
   const nodeHandler = toNodeHandler(mcpHandler);
 
   // One cache per server, not per request: the stateless handler builds a fresh
@@ -821,18 +975,52 @@ export async function startHttpServer(
 
   auditCanonicalOrigin();
 
-  // Handle POST requests for client-to-server messages
-  app.post("/mcp", rejectUnparseableHost, (req: Request, res: Response, next: NextFunction) => {
-    void passesAuthGate(req, res, jwksCache)
+  // The token is checked before the limiter counts, so a request with a missing or rejected
+  // token cannot use up anyone's budget: hosted AI platforms send many users' requests from the
+  // same addresses. Such a request always gets the 401, never a 429, because a client signs in
+  // or refreshes its token only after a 401.
+  const logCap = createLogCap({ windowMs: MCP_RATE_LIMIT_WINDOW_MS, max: MCP_RATE_LIMIT_MAX });
+  const checkClientAddress = createAddressCheck();
+  const authGate = (req: Request, res: Response, next: NextFunction): void => {
+    checkClientAddress(req);
+    passesAuthGate(req, res, jwksCache, logCap)
       .then((gate) => {
-        if (gate.ok) return handleAuthorized(req, res, gate, nodeHandler);
+        if (!gate.ok) return;
+        res.locals.mcpGate = gate;
+        next();
       })
       .catch(next);
+  };
+
+  // Per process: a client's requests spread across instances, so the cluster-wide ceiling is
+  // (instance count x max). Intentionally not backed by a shared store: that would restore the
+  // cross-request state the stateless transport removed.
+  const mcpRateLimiter = rateLimit({
+    windowMs: MCP_RATE_LIMIT_WINDOW_MS,
+    max: MCP_RATE_LIMIT_MAX,
+    keyGenerator: (_req, res) => authorizedGate(res).limitKey,
+    standardHeaders: true,       // Return rate limit info in RateLimit-* headers
+    legacyHeaders: false,
+    message: {
+      jsonrpc: "2.0",
+      error: { code: RATE_LIMIT_ERROR_CODE, message: "Too many requests. Please slow down." },
+      id: null,
+    },
   });
+
+  const dispatch = (req: Request, res: Response, next: NextFunction): void => {
+    handleAuthorized(req, res, authorizedGate(res), nodeHandler).catch(next);
+  };
+
+  // One chain for POST and GET, so both draw on the same budgets.
+  const mcpChain = [rejectUnparseableHost, authGate, mcpRateLimiter, dispatch];
+
+  // Handle POST requests for client-to-server messages
+  app.post("/mcp", ...mcpChain);
 
   // Kept as a no-op 200: clients send DELETE on disconnect and the SDK would
   // answer 405. There is no session to terminate on a stateless server, and a
-  // 200 keeps client logs clean.
+  // 200 keeps client logs clean. Not rate-limited: the answer is fixed and does no work.
   app.delete("/mcp", (_req: Request, res: Response) => {
     res.status(200).json({ message: "No session to terminate (stateless server)" });
   });
@@ -844,13 +1032,7 @@ export async function startHttpServer(
   // remove that discovery signal. An authenticated GET is delegated to the
   // handler, which answers 405 Method not allowed: the standalone SSE stream
   // was a session construct and no longer exists.
-  app.get("/mcp", rejectUnparseableHost, (req: Request, res: Response, next: NextFunction) => {
-    void passesAuthGate(req, res, jwksCache)
-      .then((gate) => {
-        if (gate.ok) return handleAuthorized(req, res, gate, nodeHandler);
-      })
-      .catch(next);
-  });
+  app.get("/mcp", ...mcpChain);
 
   // Error middleware — catches whatever the /mcp routes' `.catch(next)` forwards
   // (a rejected nodeHandler(...) call). Must be mounted after every route
@@ -877,7 +1059,10 @@ export async function startHttpServer(
   // just registers itself so that single handler knows to shut it down too.
   const instance: HttpServerInstance = { httpServer, mcpHandler };
   activeInstances.add(instance);
-  httpServer.on("close", () => activeInstances.delete(instance));
+  httpServer.on("close", () => {
+    activeInstances.delete(instance);
+    routes.stop();
+  });
   installSignalHandlersOnce();
 
   // Resolve only once the socket is actually bound, so callers can read
@@ -893,6 +1078,7 @@ export async function startHttpServer(
     };
     const onError = (err: Error) => {
       httpServer.off("listening", onListening);
+      routes.stop();
       reject(err);
     };
     httpServer.once("listening", onListening);

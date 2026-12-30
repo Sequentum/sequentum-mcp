@@ -32,8 +32,13 @@ export function instanceEnv(fakeCcUrl: string, audience: string): Record<string,
   return {
     SEQUENTUM_API_URL: fakeCcUrl,
     MCP_CANONICAL_ORIGIN: audience,
-    // Every request comes from 127.0.0.1, so the per-IP limit would trip mid-suite.
+    // Nearly every test token carries the same user and client, so the default limit would trip
+    // mid-suite.
     MCP_RATE_LIMIT_MAX: "100000",
+    // Shared instances must not re-read the swagger while a test hides a route.
+    CC_ROUTES_REFRESH_MS: "86400000",
+    // A run that outlasts the hold takes 1 s here instead of 45.
+    MARKETPLACE_RUN_HOLD_MS: "1000",
     ...(process.env.E2E_DEBUG === "1" ? { DEBUG: "1" } : {}),
   };
 }

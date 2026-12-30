@@ -20,6 +20,7 @@ import {
 import { SequentumApiClient } from "../api/api-client.js";
 import { createMcpServer } from "./handlers.js";
 import type { WorkflowSkills } from "./skills.js";
+import { ALL_TOOLS_SERVED, type Availability } from "./availability.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { currentUpstreamAuth, isHoldable, mayAnswerUnauthorized } from "../api/upstream-auth.js";
 import { buildAuthChallenge } from "../utils/oauth-metadata.js";
@@ -166,7 +167,7 @@ const requestContextStore = new AsyncLocalStorage<{ trace: TraceContext; extensi
  * reports negotiated protocol era, and its own tool-call/error/latency
  * metrics lag up to 24h and drop low-volume windows. This line is the only
  * way to answer "have clients started using 2026-07-28, and did anything
- * break for legacy ones?" Volume is bounded by the existing per-IP rate limit.
+ * break for legacy ones?" Volume is bounded by the /mcp rate limit.
  *
  * The factory sees headers only, not the parsed JSON-RPC body, so client
  * identity comes from user-agent rather than the envelope's clientInfo.
@@ -218,13 +219,20 @@ function logEraLine(ctx: McpRequestContext, trace: TraceContext, extensions: str
   );
 }
 
+/** What one request is served: the tools the Control Center supports and the skills that need only those. */
+export interface ServedSurface {
+  availability: Availability;
+  skills: WorkflowSkills;
+}
+
 /**
  * Build the stateless MCP HTTP handler.
  *
  * The factory runs once per HTTP request, so nothing caller-specific — not the
  * McpServer, not the API client, not the caller's token — survives between
- * requests. The one shared object is the skill catalog in `skills`: static,
- * public text loaded at startup and attached to every per-request server. The token
+ * requests. The one shared object is the served surface (`options.surface`, else `skills`
+ * with every tool): static, public skill text attached to every per-request server, and
+ * swapped whole when the Control Center's routes change. The token
  * is read from the request's Authorization header: the SDK deliberately does not
  * populate `ctx.authInfo` from headers (it is strictly pass-through for
  * callers that have already validated a token), so `ctx.requestInfo` is the
@@ -236,19 +244,23 @@ function logEraLine(ctx: McpRequestContext, trace: TraceContext, extensions: str
  *
  * @param apiBaseUrl - Base URL of the Sequentum API
  * @param version - The server version string from package.json
- * @param skills - The skills from loadWorkflowSkills, shared by every request
+ * @param skills - The skills from loadWorkflowSkills to serve when `options.surface` is omitted
  * @param options - Passed through to createMcpServer (`tasksEnabled` defaults to MCP_TASKS_ENABLED; `controlCenterUrl` is the public origin build results link to)
+ * @param options.surface - Read on every request: the availability and skills to serve. Omitted,
+ *   every request serves `skills` with every tool.
  */
 export function createSequentumMcpHandler(
   apiBaseUrl: string,
   version: string,
   skills: WorkflowSkills,
-  options: { tasksEnabled?: boolean; controlCenterUrl?: string } = {}
+  options: { tasksEnabled?: boolean; controlCenterUrl?: string; surface?: () => ServedSurface } = {}
 ): McpHttpHandler {
+  const { surface, ...serverOptions } = options;
+  const servedSurface = surface ?? (() => ({ availability: ALL_TOOLS_SERVED, skills }));
   // installTaskSupport runs inside the per-request factory, so a missing SDK internal would
   // otherwise fail every /mcp request. Build one throwaway server now so it fails at startup.
   if (options.tasksEnabled ?? MCP_TASKS_ENABLED) {
-    createMcpServer(new SequentumApiClient(apiBaseUrl), version, skills, options);
+    createMcpServer(new SequentumApiClient(apiBaseUrl), version, skills, serverOptions);
   }
 
   const inner = createMcpHandler((ctx) => {
@@ -266,7 +278,9 @@ export function createSequentumMcpHandler(
     if (token) {
       apiClient.setAccessToken(token);
     }
-    return createMcpServer(apiClient, version, skills, options);
+    // Read per request, so a change in the Control Center's routes reaches the next request.
+    const current = servedSurface();
+    return createMcpServer(apiClient, version, current.skills, { ...serverOptions, availability: current.availability });
   });
 
   /**
