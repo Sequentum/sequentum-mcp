@@ -2,24 +2,7 @@
 
 <!-- A prod release renames its "Unreleased" section to the released version and date. -->
 
-## [3.1.2] - Unreleased
-
-### BREAKING CHANGES
-
-- **`start_agent_build` no longer holds the call for up to 5 minutes, and no longer stops the
-  build when the client goes away.** It returns within about 45 seconds: as soon as the build
-  has written its plan, at once if it finishes, otherwise at 45 seconds. claude.ai and Claude
-  Desktop cut a tool call at 240 seconds and ChatGPT reportedly at about 60, and a cancelled or
-  dropped call used to stop the build. Now only `stop_agent_build` stops one. The `timeout`
-  status is gone: a build still running returns `status: "processing"` with `done: false`, so a
-  caller that branched on `timeout` must branch on `done`. With MCP Tasks on, a client that drops
-  the request while the build starts no longer stops it either; an explicit `tasks/cancel` still does.
-- **The build tools' text content is a short status card, not JSON.** `start_agent_build` and
-  `get_agent_build_status` write the stage, the time so far, the plan and what it guessed, the
-  report and its questions, a Control Center link and the `sessionId` as a few lines for the
-  model to relay. `structuredContent` keeps every earlier field and adds `sessionId`, `stage`,
-  `done`, `elapsedSeconds`, `nextCheckSeconds`, `watchUrl`, `agentUrl` and `message`. Links use
-  the OAuth issuer (the Control Center's public origin), not `SEQUENTUM_API_URL`.
+## [3.3.1] - Unreleased
 
 ### Added
 
@@ -40,30 +23,6 @@
   an `idempotencyKey` that gets the same call back without a second run or charge, and an error that
   leaves the outcome unknown gives the key too. The tools are served only where the Control Center has
   the Marketplace switched on.
-- **The build status card shows a test run's rows and its page's screenshot as soon as the build
-  has them.** `get_agent_build_status` with `waitSeconds` also returns early when a test run of the
-  Agent returns new rows; the card then has the stage `Test run returned rows` and up to 3 rows. When
-  the rows are new in the call, or the build has finished, the result carries the screenshot of
-  the page the rows came from as `image` content (up to 400 KB). A wait that ends with nothing new
-  says so, and the finished card names report lines as the plan words them.
-- **`start_agent_build` can return the build as an MCP Task (`io.modelcontextprotocol/tasks`).**
-  A client that declares the extension on a 2026-07-28 `tools/call` gets a task at once (status
-  `working`, poll interval 5 seconds) instead of holding the call. It polls `tasks/get`, which
-  returns the same status card the blocking call returns once the build finishes, and `tasks/cancel`
-  stops the build. The finished result stays retrievable for 1 hour. The task ID is the Agent
-  Builder session ID and the Control Center checks ownership on every call, so the server stores
-  nothing. `tasks/list`, `tasks/update` and task notifications are not offered. Off by default:
-  set `MCP_TASKS_ENABLED=true` only where the Control Center serves `/api/v1/agent-builder/tasks`.
-  Clients that do not declare the extension, legacy clients and `waitForCompletion: false` calls
-  behave as before. With the flag on, a legacy `initialize` also lists the extension, but a legacy
-  `tools/call` never creates a task.
-- **`create_space` creates a space (a folder of agents) by name and returns it**, so a client can
-  build an agent into it right away with `start_agent_build`'s `spaceId`. The space gets the
-  Control Center's "New space" defaults (default access, Private scope). Only organization
-  administrators can create spaces; for anyone else the tool error carries the Control Center's
-  reason instead of the generic "Access Denied" line. Duplicate, reserved, too short or too long
-  names are refused with the Control Center's message. Needs the `spaces:write` scope and a Control
-  Center that serves `POST /api/v1/spaces`.
 - **`rename_space` renames a space by id and returns it.** Only the name changes: the space
   keeps its id, agents, access settings and grants, scope, server group and run retention. Only
   organization administrators can rename spaces; for anyone else the tool error carries the Control
@@ -92,16 +51,6 @@
   not its image, so renaming many agents in one conversation stays small. Needs the
   `agents:write` scope and a Control Center that serves `PUT /api/v1/agent/{agentId}/name`; release
   it only with that Control Center release.
-- **`/health` reports whether MCP Tasks are on** (`"tasks": true` or `false`), and the startup log
-  line says `tasks=enabled` or `tasks=disabled`, so a deployment's `MCP_TASKS_ENABLED` setting can be
-  checked with one request.
-- **The server serves 18 skills over the MCP skills extension (`io.modelcontextprotocol/skills`).**
-  Thirteen workflow skills, one per prompt, and five reference skills with no prompt: `credit-usage`,
-  `run-inputs`, `run-outcomes`, `run-troubleshooting` and `schedule-editing`. The skill files are
-  listed in `resources/list` as `skill://<name>/SKILL.md`, with a `skill://{+path}` template, and any
-  client can read them without a scope. A client that supports the extension loads them when
-  relevant; Claude Code does not load skills from MCP servers, so there the prompt of the same name
-  carries the workflow skill's text.
 - **The `organize-agents` prompt and skill put agents into a space (a folder of agents).** They find
   the named space, or create it when it does not exist, look the agents up with `search_agents`,
   move them with one `move_agents_to_space` call and confirm with `get_space_agents`.
@@ -112,25 +61,6 @@
   and new names with any clashes, warn that an agent with no Export Name gets a new export table and,
   if it uses change tracking, starts it over, and confirm before renaming. Then they call `rename_agent` once per agent
   and report what was renamed, skipped and failed.
-- **`get_agent_build_status` and a finished `start_agent_build` describe the build's `sample`.** The
-  Control Center's status now carries the last fresh run's columns, up to 10 rows, the page they came
-  from, its pagination and a screenshot reference; the output schema, types and tool descriptions name
-  them, so a caller can show the rows before asking the report's questions.
-- **`get_agent_build_status` takes `waitSeconds` (0-50, default 0).** The call waits on the
-  server, sending progress notifications, and returns as soon as the status changes or the plan
-  appears, or when the wait ends. Without it the call reads the status once, as before.
-- **Build tool errors keep the `sessionId`.** During a wait, a status read that fails with a 5xx,
-  a 429 or no answer is tried again until the wait ends, and the call returns a non-error card with
-  `stage: "Checking"` and the `sessionId` only if no read succeeded, instead of a bare "Server
-  Error" that lost the build. A read without `waitSeconds` is bounded at 50 seconds, and a read the
-  wait gives up on is aborted. A 404 (the session has ended) is a non-error card with
-  `stage: "Ended"`, `done: true` and the last status the call read. A 401 or 403 is still an error,
-  and its text names the `sessionId`. A failed or stopped build's error result also names it.
-- **`/auth.md` and `/.well-known/auth.md` redirect to the Control Center's auth.md manifest.**
-  An agent that only knows the MCP origin can now find how to register and claim a token; the
-  server keeps no copy of the manifest, as with the authorization-server metadata redirect. The
-  landing page links to it, and `oauth-scope-probe` gained an `--auth-md-email` mode that runs the
-  claim flow end to end against QA.
 
 ### Changed
 
@@ -144,6 +74,80 @@
   read 0 as Personal since 1.49, but the tool refused it, and the `rename_agent` description sent
   clients to `list_agents` without a `spaceId`, which lists every agent the caller can see, in a
   space or not. `rename_agent`, `get_personal_agent_count` and the docs now point to `spaceId` `0`.
+
+## [3.2.2] - 2026-12-29
+
+### Added
+
+- **`create_space` creates a space (a folder of agents) by name and returns it**, so a client can
+  build an agent into it right away with `start_agent_build`'s `spaceId`. The space gets the
+  Control Center's "New space" defaults (default access, Private scope). Only organization
+  administrators can create spaces; for anyone else the tool error carries the Control Center's
+  reason instead of the generic "Access Denied" line. Duplicate, reserved, too short or too long
+  names are refused with the Control Center's message. Needs the `spaces:write` scope and a Control
+  Center that serves `POST /api/v1/spaces`.
+
+## [3.2.1] - 2026-12-15
+
+### BREAKING CHANGES
+
+- **`start_agent_build` no longer holds the call for up to 5 minutes, and no longer stops the
+  build when the client goes away.** It returns within about 45 seconds: as soon as the build
+  has written its plan, at once if it finishes, otherwise at 45 seconds. claude.ai and Claude
+  Desktop cut a tool call at 240 seconds and ChatGPT reportedly at about 60, and a cancelled or
+  dropped call used to stop the build. Now only `stop_agent_build` stops one. The `timeout`
+  status is gone: a build still running returns `status: "processing"` with `done: false`, so a
+  caller that branched on `timeout` must branch on `done`. With MCP Tasks on, a client that drops
+  the request while the build starts no longer stops it either; an explicit `tasks/cancel` still does.
+- **The build tools' text content is a short status card, not JSON.** `start_agent_build` and
+  `get_agent_build_status` write the stage, the time so far, the plan and what it guessed, the
+  report and its questions, a Control Center link and the `sessionId` as a few lines for the
+  model to relay. `structuredContent` keeps every earlier field and adds `sessionId`, `stage`,
+  `done`, `elapsedSeconds`, `nextCheckSeconds`, `watchUrl`, `agentUrl` and `message`. Links use
+  the OAuth issuer (the Control Center's public origin), not `SEQUENTUM_API_URL`.
+
+### Added
+
+- **The build status card shows a test run's rows and its page's screenshot as soon as the build
+  has them.** `get_agent_build_status` with `waitSeconds` also returns early when a test run of the
+  Agent returns new rows; the card then has the stage `Test run returned rows` and up to 3 rows. When
+  the rows are new in the call, or the build has finished, the result carries the screenshot of
+  the page the rows came from as `image` content (up to 400 KB). A wait that ends with nothing new
+  says so, and the finished card names report lines as the plan words them.
+- **`start_agent_build` can return the build as an MCP Task (`io.modelcontextprotocol/tasks`).**
+  A client that declares the extension on a 2026-07-28 `tools/call` gets a task at once (status
+  `working`, poll interval 5 seconds) instead of holding the call. It polls `tasks/get`, which
+  returns the same status card the blocking call returns once the build finishes, and `tasks/cancel`
+  stops the build. The finished result stays retrievable for 1 hour. The task ID is the Agent
+  Builder session ID and the Control Center checks ownership on every call, so the server stores
+  nothing. `tasks/list`, `tasks/update` and task notifications are not offered. Off by default:
+  set `MCP_TASKS_ENABLED=true` only where the Control Center serves `/api/v1/agent-builder/tasks`.
+  Clients that do not declare the extension, legacy clients and `waitForCompletion: false` calls
+  behave as before. With the flag on, a legacy `initialize` also lists the extension, but a legacy
+  `tools/call` never creates a task.
+- **`/health` reports whether MCP Tasks are on** (`"tasks": true` or `false`), and the startup log
+  line says `tasks=enabled` or `tasks=disabled`, so a deployment's `MCP_TASKS_ENABLED` setting can be
+  checked with one request.
+- **The server serves 16 skills over the MCP skills extension (`io.modelcontextprotocol/skills`).**
+  Eleven workflow skills, one per prompt, and five reference skills with no prompt: `credit-usage`,
+  `run-inputs`, `run-outcomes`, `run-troubleshooting` and `schedule-editing`. The skill files are
+  listed in `resources/list` as `skill://<name>/SKILL.md`, with a `skill://{+path}` template, and any
+  client can read them without a scope. A client that supports the extension loads them when
+  relevant; Claude Code does not load skills from MCP servers, so there the prompt of the same name
+  carries the workflow skill's text.
+- **`get_agent_build_status` takes `waitSeconds` (0-50, default 0).** The call waits on the
+  server, sending progress notifications, and returns as soon as the status changes or the plan
+  appears, or when the wait ends. Without it the call reads the status once, as before.
+- **Build tool errors keep the `sessionId`.** During a wait, a status read that fails with a 5xx,
+  a 429 or no answer is tried again until the wait ends, and the call returns a non-error card with
+  `stage: "Checking"` and the `sessionId` only if no read succeeded, instead of a bare "Server
+  Error" that lost the build. A read without `waitSeconds` is bounded at 50 seconds, and a read the
+  wait gives up on is aborted. A 404 (the session has ended) is a non-error card with
+  `stage: "Ended"`, `done: true` and the last status the call read. A 401 or 403 is still an error,
+  and its text names the `sessionId`. A failed or stopped build's error result also names it.
+
+### Changed
+
 - **Prompt text now comes from the skills.** Each prompt message is a short preamble stating the
   arguments, followed by the body of the skill with the same name, so the two cannot drift apart.
 - **`debug-agent` and `compare-runs` treat `possibleCauses` as hints.** They are a keyword match on
@@ -156,13 +160,35 @@
 - **`create_agent_schedule` now documents `isExclusive` as defaulting to `true`.** The server omits
   the field when it is not given, and the Control Center then treats the schedule as exclusive; the
   description used to say `false`.
+- The build tool descriptions no longer claim builds take "1-2 minutes", no longer ask clients to
+  raise a tool-call timeout they cannot change on hosted clients, name `start_agent` instead of the
+  non-existent `run_agent`, and no longer say `stop_agent_build` returns 204 No Content.
+- **auth.md agent tokens the Control Center refuses now get HTTP 401.** The organisation requiring
+  MFA, a security change on the user's account or a revoked registration now answers `POST /mcp`
+  with the 401 challenge instead of a tool error, relaying the Control Center's reason when it
+  gives one (the MFA refusal does), so the agent runs its auth.md recovery right away. The log line `reason=upstream-revoked` now carries
+  `token=`. `client_credentials` tokens and 403s are unchanged.
+
+## [3.1.2] - 2026-11-24
+
+### Added
+
+- **`get_agent_build_status` and a finished `start_agent_build` describe the build's `sample`.** The
+  Control Center's status now carries the last fresh run's columns, up to 10 rows, the page they came
+  from, its pagination and a screenshot reference; the output schema, types and tool descriptions name
+  them, so a caller can show the rows before asking the report's questions.
+- **`/auth.md` and `/.well-known/auth.md` redirect to the Control Center's auth.md manifest.**
+  An agent that only knows the MCP origin can now find how to register and claim a token; the
+  server keeps no copy of the manifest, as with the authorization-server metadata redirect. The
+  landing page links to it, and `oauth-scope-probe` gained an `--auth-md-email` mode that runs the
+  claim flow end to end against QA.
+
+### Changed
+
 - **Tokens issued to an agent registered through the Control Center are now scope-checked
   too.** A token with `token_type` `agent` gets the same check before dispatch as a user token,
   including the HTTP 403 `insufficient_scope` challenge when it lacks a tool's scope.
   Client-credentials tokens are still not checked.
-- The build tool descriptions no longer claim builds take "1-2 minutes", no longer ask clients to
-  raise a tool-call timeout they cannot change on hosted clients, name `start_agent` instead of the
-  non-existent `run_agent`, and no longer say `stop_agent_build` returns 204 No Content.
 - **`start_agent_build` and `get_agent_build_status` return the build's Plan and report.** A
   finished build now carries `plan` (what the build set out to deliver, with each line marked as
   the user's request, seen on the site, or an assumption or default), `report` (each Plan line
@@ -201,11 +227,6 @@
 - **Release tooling is pinned.** `mcp-publisher`, the pnpm package hash, the Docker base-image
   digest and every GitHub Action are pinned to exact versions or hashes, and registry and
   GitHub secrets are no longer passed on the command line.
-- **auth.md agent tokens the Control Center refuses now get HTTP 401.** The organisation requiring
-  MFA, a security change on the user's account or a revoked registration now answers `POST /mcp`
-  with the 401 challenge instead of a tool error, relaying the Control Center's reason when it
-  gives one (the MFA refusal does), so the agent runs its auth.md recovery right away. The log line `reason=upstream-revoked` now carries
-  `token=`. `client_credentials` tokens and 403s are unchanged.
 
 ### Fixed
 
@@ -217,7 +238,7 @@
   Center's auth challenge now becomes an HTTP 401 with this server's RFC 9728
   `WWW-Authenticate` challenge, relaying the upstream `error_description` when there is one.
   Responses are held until their first JSON-RPC message (at most 5 s) to make this
-  possible. Client-credentials tokens, 403s, and a 401 that arrives after a
+  possible. Client-credentials and agent tokens, 403s, and a 401 that arrives after a
   progress stream has started, after the 5 s hold, or after a call that changed something
   (such as starting a build) keep the previous tool-result behaviour. Logged as
   `auth=rejected reason=upstream-revoked`.
